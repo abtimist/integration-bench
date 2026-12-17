@@ -1,0 +1,1081 @@
+{
+  "healthy": {
+    "spec": {
+      "version": 1,
+      "scenario": {
+        "id": "healthy",
+        "name": "Healthy sync",
+        "description": "Create a contact and check the returned record.",
+        "latency_ms": 126,
+        "status": 201,
+        "headers": {},
+        "body": {
+          "id": "ct_0142",
+          "name": "Avery Chen",
+          "sync_state": "created"
+        }
+      },
+      "baseline": {
+        "id": "healthy",
+        "name": "Healthy sync",
+        "description": "Create a contact and check the returned record.",
+        "latency_ms": 126,
+        "status": 201,
+        "headers": {},
+        "body": {
+          "id": "ct_0142",
+          "name": "Avery Chen",
+          "sync_state": "created"
+        }
+      },
+      "request": {
+        "method": "POST",
+        "path": "/v1/contacts",
+        "body": {
+          "name": "Avery Chen",
+          "email": "avery@example.test"
+        }
+      },
+      "deadline_ms": 1000
+    },
+    "report": {
+      "scenario": "healthy",
+      "group": "CRM sync",
+      "path": "/v1/contacts",
+      "name": "Healthy sync",
+      "result": {
+        "passed": true,
+        "title": "Contact created",
+        "diagnosis": "The CRM saved Avery Chen as ct_0142.",
+        "duration": 126,
+        "checks": [
+          {
+            "name": "Response time",
+            "expected": "≤ 1000 ms",
+            "actual": "126 ms",
+            "passed": true
+          },
+          {
+            "name": "HTTP status",
+            "expected": "201 Created",
+            "actual": "201 Created",
+            "passed": true
+          },
+          {
+            "name": "Response schema",
+            "expected": "Valid",
+            "actual": "Valid",
+            "passed": true
+          }
+        ],
+        "focus": 1,
+        "steps": [
+          {
+            "name": "Request sent",
+            "at": 0,
+            "detail": "POST /v1/contacts",
+            "kind": "Request",
+            "headers": {
+              "Content-Type": "application/json"
+            },
+            "body": {
+              "name": "Avery Chen",
+              "email": "avery@example.test"
+            }
+          },
+          {
+            "name": "Response received",
+            "at": 126,
+            "detail": "201 Created",
+            "kind": "Response",
+            "headers": {
+              "Content-Type": "application/json"
+            },
+            "body": {
+              "id": "ct_0142",
+              "name": "Avery Chen",
+              "sync_state": "created"
+            },
+            "failed": false
+          }
+        ]
+      },
+      "baseline": {
+        "passed": true,
+        "title": "Contact created",
+        "diagnosis": "The CRM saved Avery Chen as ct_0142.",
+        "duration": 126,
+        "checks": [
+          {
+            "name": "Response time",
+            "expected": "≤ 1000 ms",
+            "actual": "126 ms",
+            "passed": true
+          },
+          {
+            "name": "HTTP status",
+            "expected": "201 Created",
+            "actual": "201 Created",
+            "passed": true
+          },
+          {
+            "name": "Response schema",
+            "expected": "Valid",
+            "actual": "Valid",
+            "passed": true
+          }
+        ],
+        "focus": 1,
+        "steps": [
+          {
+            "name": "Request sent",
+            "at": 0,
+            "detail": "POST /v1/contacts",
+            "kind": "Request",
+            "headers": {
+              "Content-Type": "application/json"
+            },
+            "body": {
+              "name": "Avery Chen",
+              "email": "avery@example.test"
+            }
+          },
+          {
+            "name": "Response received",
+            "at": 126,
+            "detail": "201 Created",
+            "kind": "Response",
+            "headers": {
+              "Content-Type": "application/json"
+            },
+            "body": {
+              "id": "ct_0142",
+              "name": "Avery Chen",
+              "sync_state": "created"
+            },
+            "failed": false
+          }
+        ]
+      }
+    }
+  },
+  "rate-limit": {
+    "spec": {
+      "version": 1,
+      "scenario": {
+        "id": "rate-limit",
+        "name": "Rate limited",
+        "description": "The CRM rejects a contact write after its request quota is exhausted.",
+        "latency_ms": 84,
+        "status": 429,
+        "headers": {
+          "Retry-After": "30"
+        },
+        "body": {
+          "error": "rate_limit_exceeded",
+          "message": "Too many requests",
+          "retry_after": 30
+        }
+      },
+      "baseline": {
+        "id": "healthy",
+        "name": "Healthy sync",
+        "description": "Create a contact and check the returned record.",
+        "latency_ms": 126,
+        "status": 201,
+        "headers": {},
+        "body": {
+          "id": "ct_0142",
+          "name": "Avery Chen",
+          "sync_state": "created"
+        }
+      },
+      "request": {
+        "method": "POST",
+        "path": "/v1/contacts",
+        "body": {
+          "name": "Avery Chen",
+          "email": "avery@example.test"
+        }
+      },
+      "deadline_ms": 1000
+    },
+    "report": {
+      "scenario": "rate-limit",
+      "group": "CRM sync",
+      "path": "/v1/contacts",
+      "name": "Rate limited",
+      "result": {
+        "passed": false,
+        "title": "Rate limit exceeded",
+        "diagnosis": "Expected 201 Created, got 429 Too Many Requests. Retry after 30 seconds.",
+        "duration": 84,
+        "checks": [
+          {
+            "name": "Response time",
+            "expected": "≤ 1000 ms",
+            "actual": "84 ms",
+            "passed": true
+          },
+          {
+            "name": "HTTP status",
+            "expected": "201 Created",
+            "actual": "429 Too Many Requests",
+            "passed": false
+          }
+        ],
+        "focus": 1,
+        "steps": [
+          {
+            "name": "Request sent",
+            "at": 0,
+            "detail": "POST /v1/contacts",
+            "kind": "Request",
+            "headers": {
+              "Content-Type": "application/json"
+            },
+            "body": {
+              "name": "Avery Chen",
+              "email": "avery@example.test"
+            }
+          },
+          {
+            "name": "Response received",
+            "at": 84,
+            "detail": "429 Too Many Requests",
+            "kind": "Response",
+            "headers": {
+              "Content-Type": "application/json",
+              "Retry-After": "30"
+            },
+            "body": {
+              "error": "rate_limit_exceeded",
+              "message": "Too many requests",
+              "retry_after": 30
+            },
+            "failed": true
+          }
+        ]
+      },
+      "baseline": {
+        "passed": true,
+        "title": "Contact created",
+        "diagnosis": "The CRM saved Avery Chen as ct_0142.",
+        "duration": 126,
+        "checks": [
+          {
+            "name": "Response time",
+            "expected": "≤ 1000 ms",
+            "actual": "126 ms",
+            "passed": true
+          },
+          {
+            "name": "HTTP status",
+            "expected": "201 Created",
+            "actual": "201 Created",
+            "passed": true
+          },
+          {
+            "name": "Response schema",
+            "expected": "Valid",
+            "actual": "Valid",
+            "passed": true
+          }
+        ],
+        "focus": 1,
+        "steps": [
+          {
+            "name": "Request sent",
+            "at": 0,
+            "detail": "POST /v1/contacts",
+            "kind": "Request",
+            "headers": {
+              "Content-Type": "application/json"
+            },
+            "body": {
+              "name": "Avery Chen",
+              "email": "avery@example.test"
+            }
+          },
+          {
+            "name": "Response received",
+            "at": 126,
+            "detail": "201 Created",
+            "kind": "Response",
+            "headers": {
+              "Content-Type": "application/json"
+            },
+            "body": {
+              "id": "ct_0142",
+              "name": "Avery Chen",
+              "sync_state": "created"
+            },
+            "failed": false
+          }
+        ]
+      }
+    }
+  },
+  "timeout": {
+    "spec": {
+      "version": 1,
+      "scenario": {
+        "id": "timeout",
+        "name": "Request timeout",
+        "description": "The CRM takes longer than the 1,000 ms client deadline.",
+        "latency_ms": 2400
+      },
+      "baseline": {
+        "id": "healthy",
+        "name": "Healthy sync",
+        "description": "Create a contact and check the returned record.",
+        "latency_ms": 126,
+        "status": 201,
+        "headers": {},
+        "body": {
+          "id": "ct_0142",
+          "name": "Avery Chen",
+          "sync_state": "created"
+        }
+      },
+      "request": {
+        "method": "POST",
+        "path": "/v1/contacts",
+        "body": {
+          "name": "Avery Chen",
+          "email": "avery@example.test"
+        }
+      },
+      "deadline_ms": 1000
+    },
+    "report": {
+      "scenario": "timeout",
+      "group": "CRM sync",
+      "path": "/v1/contacts",
+      "name": "Request timeout",
+      "result": {
+        "passed": false,
+        "title": "Request timed out",
+        "duration": 1000,
+        "diagnosis": "No response by 1000 ms. The CRM would take 2400 ms, so the write outcome is unknown.",
+        "checks": [
+          {
+            "name": "Response time",
+            "expected": "≤ 1000 ms",
+            "actual": "No reply by 1000 ms",
+            "passed": false
+          }
+        ],
+        "focus": 1,
+        "steps": [
+          {
+            "name": "Request sent",
+            "at": 0,
+            "detail": "POST /v1/contacts",
+            "kind": "Request",
+            "headers": {
+              "Content-Type": "application/json"
+            },
+            "body": {
+              "name": "Avery Chen",
+              "email": "avery@example.test"
+            }
+          },
+          {
+            "name": "Deadline reached",
+            "at": 1000,
+            "detail": "No HTTP response",
+            "kind": "Timeout details",
+            "headers": {},
+            "failed": true,
+            "body": {
+              "deadline_ms": 1000,
+              "simulated_latency_ms": 2400,
+              "response": null
+            }
+          }
+        ]
+      },
+      "baseline": {
+        "passed": true,
+        "title": "Contact created",
+        "diagnosis": "The CRM saved Avery Chen as ct_0142.",
+        "duration": 126,
+        "checks": [
+          {
+            "name": "Response time",
+            "expected": "≤ 1000 ms",
+            "actual": "126 ms",
+            "passed": true
+          },
+          {
+            "name": "HTTP status",
+            "expected": "201 Created",
+            "actual": "201 Created",
+            "passed": true
+          },
+          {
+            "name": "Response schema",
+            "expected": "Valid",
+            "actual": "Valid",
+            "passed": true
+          }
+        ],
+        "focus": 1,
+        "steps": [
+          {
+            "name": "Request sent",
+            "at": 0,
+            "detail": "POST /v1/contacts",
+            "kind": "Request",
+            "headers": {
+              "Content-Type": "application/json"
+            },
+            "body": {
+              "name": "Avery Chen",
+              "email": "avery@example.test"
+            }
+          },
+          {
+            "name": "Response received",
+            "at": 126,
+            "detail": "201 Created",
+            "kind": "Response",
+            "headers": {
+              "Content-Type": "application/json"
+            },
+            "body": {
+              "id": "ct_0142",
+              "name": "Avery Chen",
+              "sync_state": "created"
+            },
+            "failed": false
+          }
+        ]
+      }
+    }
+  },
+  "invalid-schema": {
+    "spec": {
+      "version": 1,
+      "scenario": {
+        "id": "invalid-schema",
+        "name": "Invalid schema",
+        "description": "The CRM returns a number where the contact ID must be a string.",
+        "latency_ms": 118,
+        "status": 201,
+        "headers": {},
+        "body": {
+          "id": 142,
+          "name": "Avery Chen",
+          "sync_state": "created"
+        }
+      },
+      "baseline": {
+        "id": "healthy",
+        "name": "Healthy sync",
+        "description": "Create a contact and check the returned record.",
+        "latency_ms": 126,
+        "status": 201,
+        "headers": {},
+        "body": {
+          "id": "ct_0142",
+          "name": "Avery Chen",
+          "sync_state": "created"
+        }
+      },
+      "request": {
+        "method": "POST",
+        "path": "/v1/contacts",
+        "body": {
+          "name": "Avery Chen",
+          "email": "avery@example.test"
+        }
+      },
+      "deadline_ms": 1000
+    },
+    "report": {
+      "scenario": "invalid-schema",
+      "group": "CRM sync",
+      "path": "/v1/contacts",
+      "name": "Invalid schema",
+      "result": {
+        "passed": false,
+        "title": "Response schema mismatch",
+        "diagnosis": "The CRM returned 201 Created. Expected $.id → string, got $.id → number.",
+        "duration": 118,
+        "checks": [
+          {
+            "name": "Response time",
+            "expected": "≤ 1000 ms",
+            "actual": "118 ms",
+            "passed": true
+          },
+          {
+            "name": "HTTP status",
+            "expected": "201 Created",
+            "actual": "201 Created",
+            "passed": true
+          },
+          {
+            "name": "Response schema",
+            "expected": "$.id → string",
+            "actual": "$.id → number",
+            "passed": false
+          }
+        ],
+        "focus": 1,
+        "steps": [
+          {
+            "name": "Request sent",
+            "at": 0,
+            "detail": "POST /v1/contacts",
+            "kind": "Request",
+            "headers": {
+              "Content-Type": "application/json"
+            },
+            "body": {
+              "name": "Avery Chen",
+              "email": "avery@example.test"
+            }
+          },
+          {
+            "name": "Response received",
+            "at": 118,
+            "detail": "201 Created",
+            "kind": "Response",
+            "headers": {
+              "Content-Type": "application/json"
+            },
+            "body": {
+              "id": 142,
+              "name": "Avery Chen",
+              "sync_state": "created"
+            },
+            "failed": true
+          }
+        ]
+      },
+      "baseline": {
+        "passed": true,
+        "title": "Contact created",
+        "diagnosis": "The CRM saved Avery Chen as ct_0142.",
+        "duration": 126,
+        "checks": [
+          {
+            "name": "Response time",
+            "expected": "≤ 1000 ms",
+            "actual": "126 ms",
+            "passed": true
+          },
+          {
+            "name": "HTTP status",
+            "expected": "201 Created",
+            "actual": "201 Created",
+            "passed": true
+          },
+          {
+            "name": "Response schema",
+            "expected": "Valid",
+            "actual": "Valid",
+            "passed": true
+          }
+        ],
+        "focus": 1,
+        "steps": [
+          {
+            "name": "Request sent",
+            "at": 0,
+            "detail": "POST /v1/contacts",
+            "kind": "Request",
+            "headers": {
+              "Content-Type": "application/json"
+            },
+            "body": {
+              "name": "Avery Chen",
+              "email": "avery@example.test"
+            }
+          },
+          {
+            "name": "Response received",
+            "at": 126,
+            "detail": "201 Created",
+            "kind": "Response",
+            "headers": {
+              "Content-Type": "application/json"
+            },
+            "body": {
+              "id": "ct_0142",
+              "name": "Avery Chen",
+              "sync_state": "created"
+            },
+            "failed": false
+          }
+        ]
+      }
+    }
+  },
+  "expired-auth": {
+    "spec": {
+      "version": 1,
+      "scenario": {
+        "id": "expired-auth",
+        "name": "Expired auth",
+        "description": "Simulate the CRM returning 401 for an expired session.",
+        "latency_ms": 52,
+        "status": 401,
+        "headers": {},
+        "body": {
+          "error": "session_expired",
+          "message": "Session expired"
+        }
+      },
+      "baseline": {
+        "id": "healthy",
+        "name": "Healthy sync",
+        "description": "Create a contact and check the returned record.",
+        "latency_ms": 126,
+        "status": 201,
+        "headers": {},
+        "body": {
+          "id": "ct_0142",
+          "name": "Avery Chen",
+          "sync_state": "created"
+        }
+      },
+      "request": {
+        "method": "POST",
+        "path": "/v1/contacts",
+        "body": {
+          "name": "Avery Chen",
+          "email": "avery@example.test"
+        }
+      },
+      "deadline_ms": 1000
+    },
+    "report": {
+      "scenario": "expired-auth",
+      "group": "CRM sync",
+      "path": "/v1/contacts",
+      "name": "Expired auth",
+      "result": {
+        "passed": false,
+        "title": "Session expired",
+        "diagnosis": "Expected 201 Created, got 401 Unauthorized. This fixture simulates an expired CRM session.",
+        "duration": 52,
+        "checks": [
+          {
+            "name": "Response time",
+            "expected": "≤ 1000 ms",
+            "actual": "52 ms",
+            "passed": true
+          },
+          {
+            "name": "HTTP status",
+            "expected": "201 Created",
+            "actual": "401 Unauthorized",
+            "passed": false
+          }
+        ],
+        "focus": 1,
+        "steps": [
+          {
+            "name": "Request sent",
+            "at": 0,
+            "detail": "POST /v1/contacts",
+            "kind": "Request",
+            "headers": {
+              "Content-Type": "application/json"
+            },
+            "body": {
+              "name": "Avery Chen",
+              "email": "avery@example.test"
+            }
+          },
+          {
+            "name": "Response received",
+            "at": 52,
+            "detail": "401 Unauthorized",
+            "kind": "Response",
+            "headers": {
+              "Content-Type": "application/json"
+            },
+            "body": {
+              "error": "session_expired",
+              "message": "Session expired"
+            },
+            "failed": true
+          }
+        ]
+      },
+      "baseline": {
+        "passed": true,
+        "title": "Contact created",
+        "diagnosis": "The CRM saved Avery Chen as ct_0142.",
+        "duration": 126,
+        "checks": [
+          {
+            "name": "Response time",
+            "expected": "≤ 1000 ms",
+            "actual": "126 ms",
+            "passed": true
+          },
+          {
+            "name": "HTTP status",
+            "expected": "201 Created",
+            "actual": "201 Created",
+            "passed": true
+          },
+          {
+            "name": "Response schema",
+            "expected": "Valid",
+            "actual": "Valid",
+            "passed": true
+          }
+        ],
+        "focus": 1,
+        "steps": [
+          {
+            "name": "Request sent",
+            "at": 0,
+            "detail": "POST /v1/contacts",
+            "kind": "Request",
+            "headers": {
+              "Content-Type": "application/json"
+            },
+            "body": {
+              "name": "Avery Chen",
+              "email": "avery@example.test"
+            }
+          },
+          {
+            "name": "Response received",
+            "at": 126,
+            "detail": "201 Created",
+            "kind": "Response",
+            "headers": {
+              "Content-Type": "application/json"
+            },
+            "body": {
+              "id": "ct_0142",
+              "name": "Avery Chen",
+              "sync_state": "created"
+            },
+            "failed": false
+          }
+        ]
+      }
+    }
+  },
+  "duplicate": {
+    "spec": {
+      "version": 1,
+      "scenario": {
+        "id": "duplicate",
+        "name": "Duplicate delivery",
+        "description": "Deliver the same contact event twice and check that it is only applied once.",
+        "deliveries_ms": [
+          42,
+          180
+        ]
+      },
+      "baseline": {
+        "deliveries_ms": [
+          42
+        ]
+      },
+      "request": {
+        "method": "POST",
+        "path": "/hooks/contacts",
+        "body": {
+          "event_id": "evt_0081",
+          "type": "contact.created",
+          "contact": {
+            "id": "ct_0142",
+            "name": "Avery Chen",
+            "email": "avery@example.test"
+          }
+        }
+      },
+      "deadline_ms": 500
+    },
+    "report": {
+      "scenario": "duplicate",
+      "group": "Webhooks",
+      "path": "/hooks/contacts",
+      "name": "Duplicate delivery",
+      "result": {
+        "duration": 180,
+        "steps": [
+          {
+            "name": "Event emitted",
+            "at": 0,
+            "detail": "contact.created",
+            "kind": "Event",
+            "headers": {
+              "Content-Type": "application/json"
+            },
+            "body": {
+              "event_id": "evt_0081",
+              "type": "contact.created",
+              "contact": {
+                "id": "ct_0142",
+                "name": "Avery Chen",
+                "email": "avery@example.test"
+              }
+            }
+          },
+          {
+            "name": "Delivery 1",
+            "at": 42,
+            "detail": "200 · Applied",
+            "kind": "Processing details",
+            "body": {
+              "event_id": "evt_0081",
+              "status": 200,
+              "action": "applied",
+              "writes": 1
+            },
+            "headers": {},
+            "failed": false
+          },
+          {
+            "name": "Delivery 2",
+            "at": 180,
+            "detail": "200 · Duplicate ignored",
+            "kind": "Processing details",
+            "body": {
+              "event_id": "evt_0081",
+              "status": 200,
+              "action": "duplicate_ignored",
+              "writes": 1
+            },
+            "headers": {},
+            "failed": false
+          }
+        ],
+        "focus": 2,
+        "passed": true,
+        "title": "Duplicate safely ignored",
+        "diagnosis": "Event evt_0081 arrived twice. The receiver recognized the same event ID and wrote the contact once.",
+        "checks": [
+          {
+            "name": "First delivery",
+            "expected": "≤ 500 ms",
+            "actual": "42 ms",
+            "passed": true
+          },
+          {
+            "name": "Contact writes",
+            "expected": "1",
+            "actual": "1",
+            "passed": true
+          }
+        ]
+      },
+      "baseline": {
+        "duration": 42,
+        "steps": [
+          {
+            "name": "Event emitted",
+            "at": 0,
+            "detail": "contact.created",
+            "kind": "Event",
+            "headers": {
+              "Content-Type": "application/json"
+            },
+            "body": {
+              "event_id": "evt_0081",
+              "type": "contact.created",
+              "contact": {
+                "id": "ct_0142",
+                "name": "Avery Chen",
+                "email": "avery@example.test"
+              }
+            }
+          },
+          {
+            "name": "Delivery 1",
+            "at": 42,
+            "detail": "200 · Applied",
+            "kind": "Processing details",
+            "body": {
+              "event_id": "evt_0081",
+              "status": 200,
+              "action": "applied",
+              "writes": 1
+            },
+            "headers": {},
+            "failed": false
+          }
+        ],
+        "focus": 1,
+        "passed": true,
+        "title": "Event processed",
+        "diagnosis": "The receiver wrote the contact once.",
+        "checks": [
+          {
+            "name": "First delivery",
+            "expected": "≤ 500 ms",
+            "actual": "42 ms",
+            "passed": true
+          },
+          {
+            "name": "Contact writes",
+            "expected": "1",
+            "actual": "1",
+            "passed": true
+          }
+        ]
+      }
+    }
+  },
+  "delayed": {
+    "spec": {
+      "version": 1,
+      "scenario": {
+        "id": "delayed",
+        "name": "Delayed delivery",
+        "description": "Process a contact event that arrives after the 500 ms delivery target.",
+        "deliveries_ms": [
+          1800
+        ]
+      },
+      "baseline": {
+        "deliveries_ms": [
+          42
+        ]
+      },
+      "request": {
+        "method": "POST",
+        "path": "/hooks/contacts",
+        "body": {
+          "event_id": "evt_0081",
+          "type": "contact.created",
+          "contact": {
+            "id": "ct_0142",
+            "name": "Avery Chen",
+            "email": "avery@example.test"
+          }
+        }
+      },
+      "deadline_ms": 500
+    },
+    "report": {
+      "scenario": "delayed",
+      "group": "Webhooks",
+      "path": "/hooks/contacts",
+      "name": "Delayed delivery",
+      "result": {
+        "duration": 1800,
+        "steps": [
+          {
+            "name": "Event emitted",
+            "at": 0,
+            "detail": "contact.created",
+            "kind": "Event",
+            "headers": {
+              "Content-Type": "application/json"
+            },
+            "body": {
+              "event_id": "evt_0081",
+              "type": "contact.created",
+              "contact": {
+                "id": "ct_0142",
+                "name": "Avery Chen",
+                "email": "avery@example.test"
+              }
+            }
+          },
+          {
+            "name": "Delivery 1",
+            "at": 1800,
+            "detail": "200 · Applied",
+            "kind": "Processing details",
+            "body": {
+              "event_id": "evt_0081",
+              "status": 200,
+              "action": "applied",
+              "writes": 1
+            },
+            "headers": {},
+            "failed": true
+          }
+        ],
+        "focus": 1,
+        "passed": false,
+        "title": "Delivery target missed",
+        "diagnosis": "The event arrived 1300 ms late. The receiver still acknowledged it and wrote the contact once.",
+        "checks": [
+          {
+            "name": "First delivery",
+            "expected": "≤ 500 ms",
+            "actual": "1800 ms",
+            "passed": false
+          },
+          {
+            "name": "Contact writes",
+            "expected": "1",
+            "actual": "1",
+            "passed": true
+          }
+        ]
+      },
+      "baseline": {
+        "duration": 42,
+        "steps": [
+          {
+            "name": "Event emitted",
+            "at": 0,
+            "detail": "contact.created",
+            "kind": "Event",
+            "headers": {
+              "Content-Type": "application/json"
+            },
+            "body": {
+              "event_id": "evt_0081",
+              "type": "contact.created",
+              "contact": {
+                "id": "ct_0142",
+                "name": "Avery Chen",
+                "email": "avery@example.test"
+              }
+            }
+          },
+          {
+            "name": "Delivery 1",
+            "at": 42,
+            "detail": "200 · Applied",
+            "kind": "Processing details",
+            "body": {
+              "event_id": "evt_0081",
+              "status": 200,
+              "action": "applied",
+              "writes": 1
+            },
+            "headers": {},
+            "failed": false
+          }
+        ],
+        "focus": 1,
+        "passed": true,
+        "title": "Event processed",
+        "diagnosis": "The receiver wrote the contact once.",
+        "checks": [
+          {
+            "name": "First delivery",
+            "expected": "≤ 500 ms",
+            "actual": "42 ms",
+            "passed": true
+          },
+          {
+            "name": "Contact writes",
+            "expected": "1",
+            "actual": "1",
+            "passed": true
+          }
+        ]
+      }
+    }
+  }
+}
