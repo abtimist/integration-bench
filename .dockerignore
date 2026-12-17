@@ -1,7 +1,11 @@
 **
 !requirements.txt
 !app/*.py
-!app/*.json
+!go.mod
+!cmd/bench/*.go
+!internal/engine/*.go
+!internal/engine/scenarios.json
+**/*_test.go
 !web/package*.json
 !web/index.html
 !web/tsconfig.json

@@ -4,11 +4,12 @@ from typing import Annotated
 
 from fastapi import FastAPI, HTTPException, Query
 from fastapi import Path as PathParam
+from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, ConfigDict
 
 from .history import History
-from .runner import SCENARIOS, execute, snapshot
+from .runner import EngineError, catalog, execute, snapshot
 
 DIST = Path(__file__).resolve().parents[1] / "web" / "dist"
 RunId = Annotated[int, PathParam(gt=0, lt=2**63)]
@@ -23,23 +24,29 @@ def create_app(database: Path) -> FastAPI:
     api = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
     history = History(database)
 
+    @api.exception_handler(EngineError)
+    async def engine_failure(request, exc):
+        return JSONResponse(
+            status_code=503, content={"detail": "Scenario engine unavailable"}
+        )
+
     @api.get("/api/scenarios")
     def scenarios():
-        return {
-            "scenarios": [
+        items = []
+        for spec in catalog().values():
+            profile = spec["scenario"]
+            items.append(
                 {
-                    **{key: s[key] for key in ("id", "name", "description")},
-                    "group": "Webhooks" if "deliveries_ms" in s else "CRM sync",
-                    "path": snapshot(s["id"])["request"]["path"],
+                    **{key: profile[key] for key in ("id", "name", "description")},
+                    "group": "Webhooks" if "deliveries_ms" in profile else "CRM sync",
+                    "path": spec["request"]["path"],
                 }
-                for s in SCENARIOS.values()
-            ],
-            "sample": execute(snapshot("rate-limit")),
-        }
+            )
+        return {"scenarios": items, "sample": execute(snapshot("rate-limit"))}
 
     @api.post("/api/runs", status_code=201)
     def run(selection: Selection):
-        if selection.scenario not in SCENARIOS:
+        if selection.scenario not in catalog():
             raise HTTPException(404, "Unknown scenario")
         return history.record(snapshot(selection.scenario))
 

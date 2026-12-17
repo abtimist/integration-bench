@@ -1,12 +1,14 @@
 FROM node:24-bookworm-slim AS frontend
-WORKDIR /ui
-COPY web/package*.json ./
+COPY web/ /ui/
 # Optional extra public CA for builders behind a TLS proxy. Never copied into the image.
 RUN --mount=type=secret,id=build_ca \
     if [ -f /run/secrets/build_ca ]; then export NODE_EXTRA_CA_CERTS=/run/secrets/build_ca; fi; \
-    npm ci --no-fund --no-audit
-COPY web/ ./
-RUN npm run build
+    cd /ui && npm ci --no-fund --no-audit && npm run build
+
+FROM golang:1.26-alpine AS engine
+RUN --mount=type=bind,target=/src \
+    cd /src && CGO_ENABLED=0 go build -trimpath -o /out/bench ./cmd/bench \
+    && /out/bench check
 
 FROM python:3.12-slim-bookworm
 ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1 BENCH_DB=/data/bench.sqlite3
@@ -18,6 +20,7 @@ RUN --mount=type=secret,id=build_ca \
     && groupadd -g 10001 bench \
     && useradd -u 10001 -g bench --no-create-home bench \
     && install -d -o bench -g bench /data
+COPY --from=engine /out/bench /srv/bin/bench
 COPY app/ app/
 COPY --from=frontend /ui/dist/ web/dist/
 RUN chmod -R a+rX /srv/app /srv/web

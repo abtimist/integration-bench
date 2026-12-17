@@ -107,3 +107,21 @@ func TestRejectUnknownSnapshot(t *testing.T) {
 		}
 	}
 }
+
+func TestCatalogMatchesOriginalInputs(t *testing.T) {
+	specs, err := Catalog()
+	if err != nil {
+		t.Fatal(err)
+	}
+	cases := history(t)
+	if len(specs) != len(cases) {
+		t.Fatal("changed catalog size")
+	}
+	for _, spec := range specs {
+		got, _ := json.Marshal(spec)
+		want, _ := json.Marshal(cases[spec.Scenario.ID].Spec)
+		if string(got) != string(want) {
+			t.Fatalf("%s differs from original snapshot", spec.Scenario.ID)
+		}
+	}
+}

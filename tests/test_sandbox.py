@@ -1,10 +1,19 @@
+import json
 import sqlite3
+from pathlib import Path
 
 import pytest
 from fastapi.testclient import TestClient
 
 from app.main import create_app
-from app.runner import SCENARIOS, execute, snapshot
+from app.runner import catalog as snapshots
+from app.runner import execute, snapshot
+
+LEGACY = json.loads(
+    (
+        Path(__file__).resolve().parents[1] / "internal/engine/testdata/v1.json"
+    ).read_text()
+)
 
 
 @pytest.fixture
@@ -14,7 +23,7 @@ def client(tmp_path):
 
 def test_sample_is_not_saved(tmp_path, client):
     catalog = client.get("/api/scenarios").json()
-    assert [s["id"] for s in catalog["scenarios"]] == list(SCENARIOS)
+    assert [s["id"] for s in catalog["scenarios"]] == list(LEGACY)
     assert catalog["sample"] == execute(snapshot("rate-limit"))
     with sqlite3.connect(tmp_path / "test.db") as db:
         assert db.execute("SELECT count(*) FROM runs").fetchone() == (0,)
@@ -111,15 +120,6 @@ def test_duplicate_is_idempotent(client):
     assert report["baseline"]["steps"] == [event, first]
 
 
-def test_receiver_tracks_ids_not_payloads():
-    from app.webhooks import Receiver
-
-    receiver = Receiver()
-    for key in ["a", "b", "b", "a"]:
-        receiver.receive({"event_id": key, "contact": {"id": "ct_001"}})
-    assert len(receiver.writes) == 2
-
-
 def test_delayed_delivery(client):
     report = client.post("/api/runs", json={"scenario": "delayed"}).json()
     assert report["baseline"]["passed"]
@@ -134,14 +134,14 @@ def test_delayed_delivery(client):
     assert "1300 ms late" in result["diagnosis"]
 
 
-@pytest.mark.parametrize("scenario", SCENARIOS)
+@pytest.mark.parametrize("scenario", LEGACY)
 def test_replay_reads_saved_inputs_after_restart(
     tmp_path, client, monkeypatch, scenario
 ):
     original = client.post("/api/runs", json={"scenario": scenario}).json()
     endpoint = f"/api/runs/{original['id']}"
-    monkeypatch.setitem(SCENARIOS, scenario, {"id": scenario})
-    monkeypatch.setitem(SCENARIOS, "healthy", {})
+    monkeypatch.setitem(snapshots(), scenario, {"id": scenario})
+    monkeypatch.setitem(snapshots(), "healthy", {})
     restarted = TestClient(create_app(tmp_path / "test.db"))
     assert restarted.get(endpoint).json() == original
     replay = restarted.post(endpoint + "/rerun").json()
@@ -166,3 +166,44 @@ def test_history_pagination(client):
     assert [r["id"] for r in page["items"] + next_page["items"]] == list(
         range(14, 0, -1)
     )
+
+
+@pytest.mark.parametrize("scenario", LEGACY)
+def test_v1_history_before_go_migration(tmp_path, client, scenario):
+    """Store the exact schema and JSON generated at 6d7e2e1, then use the public API."""
+    example = LEGACY[scenario]
+    with sqlite3.connect(tmp_path / "test.db") as db:
+        db.execute(
+            "INSERT INTO runs (created,spec,report) VALUES (?,?,?)",
+            (
+                "2026-01-01T00:00:00+00:00",
+                json.dumps(example["spec"]),
+                json.dumps(example["report"]),
+            ),
+        )
+    original = client.get("/api/runs/1").json()
+    response = client.post("/api/runs/1/rerun")
+    assert response.status_code == 201
+    replay = response.json()
+    for key, expected in example["report"].items():
+        assert original[key] == expected == replay[key]
+    assert replay["parent"] == 1 and replay["id"] == 2
+    assert client.get("/api/runs/1").json() == original
+    fresh = client.post("/api/runs", json={"scenario": scenario}).json()
+    for key in example["report"]:
+        assert fresh[key] == original[key]
+
+
+def test_version_rejection_is_not_a_workflow_failure(tmp_path, client):
+    old = LEGACY["healthy"]
+    with sqlite3.connect(tmp_path / "test.db") as db:
+        db.execute(
+            "INSERT INTO runs (created,spec,report) VALUES (?,?,?)",
+            (
+                "2026-01-01",
+                json.dumps(dict(old["spec"], version=2)),
+                json.dumps(old["report"]),
+            ),
+        )
+    assert client.post("/api/runs/1/rerun").status_code == 409
+    assert len(client.get("/api/runs").json()["items"]) == 1

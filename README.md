@@ -1,10 +1,10 @@
 # Integration Bench
 
-Reproduce a CRM sync failure, inspect the exact request and response, then compare the failed check with a passing run. Seven synthetic scenarios run entirely on one machine. No account, API key or live provider is required.
+Reproduce a CRM sync failure, inspect the exact request and response, then compare the failed check with a passing run. Seven synthetic scenarios run entirely on one machine. One Go engine powers the browser and the standalone CLI. No account, API key or live provider is required.
 
 ![Integration Bench showing a 429, its retry header, the request timeline and the expected 201](docs/sandbox.png)
 
-[Compare two traces](docs/comparison.png) · [Inspect a webhook](docs/webhook.png) · [Phone layout](docs/mobile.png)
+[Follow one run through the code](docs/first-run.md) · [Compare two traces](docs/comparison.png) · [Inspect a webhook](docs/webhook.png) · [Phone layout](docs/mobile.png)
 
 ## Run locally
 
@@ -21,6 +21,28 @@ Open [the sandbox](http://127.0.0.1:8000). The initial **Sample run** shows a fa
 Compose binds only to the loopback interface. One non-root container serves the browser assets and API on port 8000. The named volume `bench-data` holds `/data/bench.sqlite3`. Stop with `docker compose down` and start with `docker compose up -d --wait` to reuse history. Keep the same Compose project name to reuse the same volume.
 
 Builds download dependencies. The running application uses same-origin assets, bundled fonts and local API calls. A build behind a corporate TLS proxy can optionally mount its public CA at build time with `docker build --secret id=build_ca,src=/path/to/ca.crt -t integration-bench-bench .`, then use `docker compose up --no-build -d --wait` from the default checkout directory.
+
+## Run in CI or from a terminal
+
+The CLI uses the Go standard library and embeds all seven fixtures. With Go 1.24 or newer, run these commands from the checkout.
+
+```sh
+go build -o bin/bench ./cmd/bench
+./bin/bench run rate-limit
+./bin/bench check
+```
+
+`run` prints a JSON report with the workflow verdict and healthy baseline. A successfully executed simulation exits 0 even when the workflow fails. `catalog` prints the versioned inputs. `replay` reads one saved v1 snapshot from stdin. These commands work without FastAPI or SQLite. With Compose running, the equivalent CI command is `docker compose exec -T bench /srv/bin/bench check`.
+
+Use **`bench check`** as the regression gate. It prints one JSON array. Each row compares the observed workflow verdict, failed check, duration and last event against [independent expectations](cmd/bench/check.go) and requires a passing baseline.
+
+| Exit | Meaning |
+| --- | --- |
+| 0 | Every fixture matched, including the intentional failures |
+| 1 | At least one case regressed, including an unexpected success |
+| 2 | Command, input, catalog or engine error |
+
+For a stricter comparison of every field in the original snapshots and reports, run `go test ./...`. A short [beginner guide](docs/first-run.md) traces the 429 example from the Go entry point to the browser and maps each change to a test.
 
 ## A two-minute interview demo
 
@@ -48,20 +70,24 @@ The verdict measures the **workflow contract**. A regression test for the 429 sc
 
 ## Architecture and tradeoffs
 
-- **React, TypeScript and Vite** render the [sandbox](web/src/main.tsx), [timeline and comparison](web/src/Report.tsx), and [history](web/src/History.tsx). The client selects a scenario ID. The server owns the trace, diagnosis and verdict.
+- **React, TypeScript and Vite** render the [sandbox](web/src/main.tsx), [timeline and comparison](web/src/Report.tsx), and [history](web/src/History.tsx). The client selects a scenario ID. Go produces the trace, diagnosis and verdict.
 - **FastAPI** exposes [five operations](app/main.py). `GET /api/scenarios` supplies the catalog and sample. `POST /api/runs` accepts only a scenario selection such as `{"scenario":"rate-limit"}`. `GET /api/runs` lists saved runs newest first, with a `before` cursor. `GET /api/runs/{id}` retrieves one report. `POST /api/runs/{id}/rerun` re-executes a saved snapshot.
-- **The local CRM** reads [owned fixtures](app/scenarios.json). [The runner](app/runner.py) compares fixed millisecond offsets to an inclusive deadline without sleeping. It checks HTTP status and the required top-level string fields of the saved success body. The healthy CRM response and single on-time webhook are the two baselines.
-- **The webhook receiver** [deduplicates by event ID](app/webhooks.py) within one run. Each run and baseline has independent state. This models processing semantics without a live queue, shared deduplication store or transport timing.
+- **The Python adapter** [invokes a fixed local binary](app/runner.py) with either `catalog` or `replay`. It caches the catalog and passes one versioned JSON snapshot to each replay on stdin. Both sides cap input at 32 KiB and output at 128 KiB. FastAPI gives the worker three seconds of wall time. Missing, stalled or invalid workers return HTTP 503 and leave history unchanged. Starting a process per run keeps the interface small at the cost of process startup overhead.
+- **The Go engine** embeds [owned fixtures](internal/engine/scenarios.json). [The local CRM](internal/engine/crm.go) compares fixed millisecond offsets to an inclusive deadline without sleeping. It checks HTTP status and the required top-level string fields of the saved success body. The healthy CRM response and single on-time webhook are the two baselines.
+- **The webhook receiver** [deduplicates by event ID](internal/engine/webhook.go) within one run. Each run and baseline has independent state. This models processing semantics without a live queue, shared deduplication store or transport timing.
 - **SQLite** [stores](app/history.py) the versioned input snapshot, original report, UTC creation time and optional parent ID. Changing a catalog entry preserves earlier replay inputs. A rerun computes a fresh report with the supported runner version. Unknown snapshot versions are rejected. This favors reproducibility over storage size. History grows until the operator archives or replaces the volume.
-- **Scope** is a single-user local demo. The paths shown in traces are in-process mock operations. There are no configurable targets, provider connections, login flows, background retries, real credentials or network time measurements. The 401 is a fixed synthetic response. Keep the unauthenticated service local.
+- **Scope** is a single-user local demo. The paths shown in traces are synthetic operation names inside the Go process. There are no configurable targets, provider connections, login flows, background retries, real credentials or network time measurements. The 401 is a fixed synthetic response. Keep the unauthenticated service local.
 
-To change a fixture, edit `app/scenarios.json`, keep its ID stable, and update the corresponding expected outcome in [the Python tests](tests/test_sandbox.py) and [browser tests](web/e2e/sandbox.spec.ts). Use ordered event offsets for webhooks. Rebuild the image or restart the local server to reload fixtures.
+**Design references.** [WireMock’s fixed delays](https://wiremock.org/docs/simulating-faults/) inspired the fault profiles. [Postman’s saved request and response examples](https://learning.postman.com/docs/use/send-requests/response-data/examples) inspired the baseline comparison. Integration Bench uses its own fixtures, advances a simulated clock and explains the failed contract check. Neither product is required.
+
+To change a fixture, edit `internal/engine/scenarios.json`, keep its ID stable and review the [CI expectations](cmd/bench/check.go), [Go parity tests](internal/engine/engine_test.go), [API tests](tests/test_sandbox.py) and [browser tests](web/e2e/sandbox.spec.ts). Use ordered event offsets for webhooks. Keep the original v1 cases for replay tests. Rebuild the binary and restart the server, or rebuild the Compose image, to load changes.
 
 ## Development and verification
 
-Use Python 3.12, Node 24 and npm. The commands below assume a POSIX shell at the repository root.
+Use Go 1.24+, Python 3.12, Node 24 and npm. The commands below assume a POSIX shell at the repository root.
 
 ```sh
+go build -o bin/bench ./cmd/bench
 python3 -m venv .venv
 . .venv/bin/activate
 python -m pip install -r requirements-dev.txt
@@ -75,6 +101,9 @@ Stop Compose first if it is using port 8000. The default development database is
 With the virtual environment active, run the checks from the repository root.
 
 ```sh
+go test ./...
+go vet ./...
+./bin/bench check
 ruff check app tests
 ruff format --check app tests
 python -m pytest -q
@@ -83,6 +112,6 @@ npx playwright install chromium
 npm test
 ```
 
-If Chromium is already installed, set `PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH` to its executable instead of downloading another browser. Playwright builds the UI through the npm test script and starts FastAPI on loopback port 8219 with a temporary database. The suite exercises all scenarios, comparisons, keyboard behavior, narrow layouts, recovery from a local service error and selected automated axe checks. Python tests include deadline boundaries, event deduplication, pagination and fixture changes across restarts.
+If Chromium is already installed, set `PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH` to its executable instead of downloading another browser. Playwright builds the UI through the npm test script and starts FastAPI on loopback port 8219 with a temporary database. The suite exercises all scenarios, comparisons, keyboard behavior, narrow layouts, recovery from a local service error and selected automated axe checks. Go tests cover deadline boundaries, event IDs and the original v1 reports. Python tests include API and CLI equivalence, worker failures, pagination and saved runs across catalog changes.
 
 To exercise the running Compose image directly, use `BENCH_DOCKER=1 npx playwright test` from `web/`. This adds synthetic runs to that volume. To verify persistence, record a run ID, recreate the service with `docker compose down` and `docker compose up -d --wait`, then open that ID in **Run history** and rerun it.
