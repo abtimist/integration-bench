@@ -130,3 +130,25 @@ test("Expired auth shows a synthetic 401", async ({ page }) => {
     page.getByRole("dialog").getByRole("row", { name: /HTTP status/ }),
   ).toContainText("201 Created");
 });
+
+test("Duplicate delivery is acknowledged and applied once", async ({
+  page,
+}) => {
+  await page.goto("/");
+  const button = (name: string | RegExp) => page.getByRole("button", { name });
+  await button("Duplicate delivery").click();
+  await button("Run scenario").click();
+  await expect(
+    page.getByRole("row", { name: /Passed Contact writes/ }),
+  ).toBeVisible();
+  const trace = page.getByRole("region", { name: "Inspector" });
+  await expect(trace).toContainText("duplicate_ignored");
+  await button(/Delivery 1/).click();
+  await expect(trace).toContainText("applied");
+  await button(/Event emitted/).click();
+  await expect(trace).toContainText("evt_0081");
+  await button("Compare baseline").click();
+  const receipts = page.getByRole("dialog").locator("pre");
+  await expect(receipts.first()).toContainText("applied");
+  await expect(receipts.last()).toContainText("duplicate_ignored");
+});

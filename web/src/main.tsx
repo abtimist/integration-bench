@@ -6,6 +6,7 @@ import {
   ChevronDown,
   FlaskConical,
   Gauge,
+  CopyCheck,
   LockKeyhole,
   FileWarning,
   Timer,
@@ -24,6 +25,7 @@ const icons: Record<string, LucideIcon> = {
   healthy: CheckCircle2,
   "rate-limit": Gauge,
   timeout: Timer,
+  duplicate: CopyCheck,
   "expired-auth": LockKeyhole,
   "invalid-schema": FileWarning,
 };
@@ -52,21 +54,27 @@ function Scenarios({
           <h2>Scenarios</h2>
           <span className="count">{scenarios.length}</span>
         </header>
-        <h3>CRM sync</h3>
-        {scenarios.map((s) => {
-          const Icon = icons[s.id];
-          return (
-            <button
-              key={s.id}
-              disabled={busy}
-              onClick={() => choose(s.id)}
-              aria-pressed={selected === s.id}
-            >
-              <Icon />
-              {s.name}
-            </button>
-          );
-        })}
+        {["CRM sync", "Webhooks"].map((group) => (
+          <div className="group" key={group}>
+            <h3>{group}</h3>
+            {scenarios
+              .filter((s) => s.group === group)
+              .map((s) => {
+                const Icon = icons[s.id];
+                return (
+                  <button
+                    key={s.id}
+                    disabled={busy}
+                    onClick={() => choose(s.id)}
+                    aria-pressed={selected === s.id}
+                  >
+                    <Icon />
+                    {s.name}
+                  </button>
+                );
+              })}
+          </div>
+        ))}
       </div>
       <label className="picker">
         Scenario
@@ -133,8 +141,9 @@ function Bench({ catalog }: { catalog: Catalog }) {
           <div>
             <div className="route">
               <Workflow />
-              CRM sync<span>/</span>
-              <code>POST /v1/contacts</code>
+              {scenario.group}
+              <span>/</span>
+              <code>POST {scenario.path}</code>
             </div>
             <h1>{scenario.name}</h1>
           </div>

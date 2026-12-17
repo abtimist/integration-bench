@@ -4,6 +4,8 @@ import json
 from http import HTTPStatus
 from pathlib import Path
 
+from .webhooks import deliver
+
 CONTACT = {"name": "Avery Chen", "email": "avery@example.test"}
 SCENARIOS = {
     s["id"]: s
@@ -12,6 +14,22 @@ SCENARIOS = {
 
 
 def snapshot(scenario_id: str) -> dict:
+    if "deliveries_ms" in SCENARIOS[scenario_id]:
+        return {
+            "version": 1,
+            "scenario": SCENARIOS[scenario_id],
+            "baseline": {"deliveries_ms": [42]},
+            "request": {
+                "method": "POST",
+                "path": "/hooks/contacts",
+                "body": {
+                    "event_id": "evt_0081",
+                    "type": "contact.created",
+                    "contact": {"id": "ct_0142", **CONTACT},
+                },
+            },
+            "deadline_ms": 500,
+        }
     return {
         "version": 1,
         "scenario": SCENARIOS[scenario_id],
@@ -164,9 +182,37 @@ def sync(spec: dict, fixture: dict) -> dict:
 
 
 def execute(spec: dict) -> dict:
+    run = webhook if "deliveries_ms" in spec["scenario"] else sync
     return {
         "scenario": spec["scenario"]["id"],
         "name": spec["scenario"]["name"],
-        "result": sync(spec, spec["scenario"]),
-        "baseline": sync(spec, spec["baseline"]),
+        "result": run(spec, spec["scenario"]),
+        "baseline": run(spec, spec["baseline"]),
+    }
+
+
+def webhook(spec: dict, fixture: dict) -> dict:
+    result = deliver(spec, fixture)
+    first = fixture["deliveries_ms"][0]
+    deadline = spec["deadline_ms"]
+    writes = result.pop("writes")
+    checks = [
+        check("First delivery", f"≤ {deadline} ms", f"{first} ms", first <= deadline),
+        check("Contact writes", "1", str(writes)),
+    ]
+    if writes != 1:
+        title = "Unexpected write count"
+        diagnosis = f"Expected one contact write for the event, got {writes}."
+    elif len(fixture["deliveries_ms"]) > 1:
+        title = "Duplicate safely ignored"
+        diagnosis = f"Event {spec['request']['body']['event_id']} arrived twice. The receiver recognized the same event ID and wrote the contact once."
+    else:
+        title = "Event processed"
+        diagnosis = "The receiver wrote the contact once."
+    return {
+        **result,
+        "passed": all(c["passed"] for c in checks),
+        "title": title,
+        "diagnosis": diagnosis,
+        "checks": checks,
     }

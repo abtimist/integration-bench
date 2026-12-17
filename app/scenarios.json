@@ -57,5 +57,14 @@
       "error": "session_expired",
       "message": "Session expired"
     }
+  },
+  {
+    "id": "duplicate",
+    "name": "Duplicate delivery",
+    "description": "Deliver the same contact event twice and check that it is only applied once.",
+    "deliveries_ms": [
+      42,
+      180
+    ]
   }
 ]

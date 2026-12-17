@@ -32,7 +32,11 @@ def create_app(database: Path) -> FastAPI:
     def scenarios():
         return {
             "scenarios": [
-                {key: s[key] for key in ("id", "name", "description")}
+                {
+                    **{key: s[key] for key in ("id", "name", "description")},
+                    "group": "Webhooks" if "deliveries_ms" in s else "CRM sync",
+                    "path": snapshot(s["id"])["request"]["path"],
+                }
                 for s in SCENARIOS.values()
             ],
             "sample": execute(snapshot("rate-limit")),

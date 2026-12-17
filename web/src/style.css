@@ -826,3 +826,8 @@ dialog:has(.guide) {
     flex-wrap: wrap;
   }
 }
+.group + .group {
+  margin-top: 13px;
+  padding-top: 19px;
+  border-top: 1px solid var(--line);
+}

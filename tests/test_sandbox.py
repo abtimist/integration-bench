@@ -90,3 +90,31 @@ def test_expired_session_is_a_fixed_response(client):
     assert request["headers"] == {"Content-Type": "application/json"}
     assert response["body"]["error"] == "session_expired"
     assert response["detail"] == "401 Unauthorized"
+
+
+def test_duplicate_is_idempotent(client):
+    report = client.post("/api/runs", json={"scenario": "duplicate"}).json()
+    result = report["result"]
+    assert result["passed"] and report["baseline"]["passed"]
+    event, first, second = result["steps"]
+    assert [s["at"] for s in result["steps"]] == [0, 42, 180]
+    assert (
+        first["body"]["event_id"]
+        == second["body"]["event_id"]
+        == event["body"]["event_id"]
+    )
+    assert [step["body"]["action"] for step in (first, second)] == [
+        "applied",
+        "duplicate_ignored",
+    ]
+    assert first["body"]["writes"] == second["body"]["writes"] == 1
+    assert report["baseline"]["steps"] == [event, first]
+
+
+def test_receiver_tracks_ids_not_payloads():
+    from app.webhooks import Receiver
+
+    receiver = Receiver()
+    for key in ["a", "b", "b", "a"]:
+        receiver.receive({"event_id": key, "contact": {"id": "ct_001"}})
+    assert len(receiver.writes) == 2

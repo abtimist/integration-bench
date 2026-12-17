@@ -1,4 +1,10 @@
-export type Scenario = { id: string; name: string; description: string };
+export type Scenario = {
+  id: string;
+  name: string;
+  description: string;
+  group: string;
+  path: string;
+};
 export type Step = {
   name: string;
   detail: string;
