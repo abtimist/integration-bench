@@ -32,7 +32,7 @@ go build -o bin/bench ./cmd/bench
 ./bin/bench check
 ```
 
-`run` prints a JSON report with the workflow verdict and healthy baseline. A successfully executed simulation exits 0 even when the workflow fails. `catalog` prints the versioned inputs. `replay` reads one saved v1 snapshot from stdin. These commands work without FastAPI or SQLite. With Compose running, the equivalent CI command is `docker compose exec -T bench /srv/bin/bench check`.
+`run` prints a JSON report with the workflow verdict and healthy baseline. A successfully executed simulation exits 0 even when the workflow fails. `catalog` prints the versioned inputs. `replay` reads a v1 snapshot or exported run from stdin. These commands work without FastAPI or SQLite. With Compose running, the equivalent CI command is `docker compose exec -T bench /srv/bin/bench check`.
 
 Use **`bench check`** as the regression gate. It prints one JSON array. Each row compares the observed workflow verdict, failed check, duration and last event against [independent expectations](cmd/bench/check.go) and requires a passing baseline.
 
@@ -42,7 +42,27 @@ Use **`bench check`** as the regression gate. It prints one JSON array. Each row
 | 1 | At least one case regressed, including an unexpected success |
 | 2 | Command, input, catalog or engine error |
 
+To keep evidence in CI, run this shell step with Go installed. Save `bench-check.json` as a job artifact even on failure. Direct redirection preserves the check's exit code.
+
+```sh
+set -e
+go build -o bin/bench ./cmd/bench
+./bin/bench check > bench-check.json
+```
+
 For a stricter comparison of every field in the original snapshots and reports, run `go test ./...`. A short [beginner guide](docs/first-run.md) traces the 429 example from the Go entry point to the browser and maps each change to a test.
+
+## Share a failure and replay it offline
+
+Choose **Run scenario** or open a saved report from **Run history**, then choose **Export run**. The sample has no saved input. In the downloaded JSON, read `report.result.checks` for the expected and actual values, `report.baseline` for the passing trace and `snapshot` for the exact input. **Copy JSON** still copies just the selected body.
+
+Give a teammate the file. With the current CLI they can reproduce it without your SQLite database. Substitute the download path for the example filename.
+
+```sh
+./bin/bench replay < bench-run-1.json > reproduced.json
+```
+
+With Compose running, use `docker compose exec -T bench /srv/bin/bench replay < bench-run-1.json`. Go computes a new report from the snapshot, ignoring the recorded verdict. Compare the new `result` and `baseline` with those under `report` in the export. Replay writes no history and exits 0 for any completed simulation. The saved run ID, time and parent belong to the original database. Both replay formats have a 32 KiB limit.
 
 ## A two-minute interview demo
 
@@ -71,7 +91,7 @@ The verdict measures the **workflow contract**. A regression test for the 429 sc
 ## Architecture and tradeoffs
 
 - **React, TypeScript and Vite** render the [sandbox](web/src/main.tsx), [timeline and comparison](web/src/Report.tsx), and [history](web/src/History.tsx). The client selects a scenario ID. Go produces the trace, diagnosis and verdict.
-- **FastAPI** exposes [five operations](app/main.py). `GET /api/scenarios` supplies the catalog and sample. `POST /api/runs` accepts only a scenario selection such as `{"scenario":"rate-limit"}`. `GET /api/runs` lists saved runs newest first, with a `before` cursor. `GET /api/runs/{id}` retrieves one report. `POST /api/runs/{id}/rerun` re-executes a saved snapshot.
+- **FastAPI** exposes [six operations](app/main.py). `GET /api/scenarios` supplies the catalog and sample. `POST /api/runs` accepts only a scenario selection such as `{"scenario":"rate-limit"}`. `GET /api/runs` lists saved runs newest first, with a `before` cursor. `GET /api/runs/{id}` retrieves one report. `GET /api/runs/{id}/evidence` downloads its report and snapshot together. `POST /api/runs/{id}/rerun` re-executes a saved snapshot.
 - **The Python adapter** [invokes a fixed local binary](app/runner.py) with either `catalog` or `replay`. It caches the catalog and passes one versioned JSON snapshot to each replay on stdin. Both sides cap input at 32 KiB and output at 128 KiB. FastAPI gives the worker three seconds of wall time. Missing, stalled or invalid workers return HTTP 503 and leave history unchanged. Starting a process per run keeps the interface small at the cost of process startup overhead.
 - **The Go engine** embeds [owned fixtures](internal/engine/scenarios.json). [The local CRM](internal/engine/crm.go) compares fixed millisecond offsets to an inclusive deadline without sleeping. It checks HTTP status and the required top-level string fields of the saved success body. The healthy CRM response and single on-time webhook are the two baselines.
 - **The webhook receiver** [deduplicates by event ID](internal/engine/webhook.go) within one run. Each run and baseline has independent state. This models processing semantics without a live queue, shared deduplication store or transport timing.

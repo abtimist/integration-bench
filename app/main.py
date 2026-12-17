@@ -1,15 +1,16 @@
+import json
 import os
 from pathlib import Path
 from typing import Annotated
 
 from fastapi import FastAPI, HTTPException, Query
 from fastapi import Path as PathParam
-from fastapi.responses import JSONResponse
+from fastapi.responses import JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, ConfigDict
 
 from .history import History
-from .runner import EngineError, catalog, execute, snapshot
+from .runner import MAX_INPUT, EngineError, catalog, execute, snapshot
 
 DIST = Path(__file__).resolve().parents[1] / "web" / "dist"
 RunId = Annotated[int, PathParam(gt=0, lt=2**63)]
@@ -64,13 +65,37 @@ def create_app(database: Path) -> FastAPI:
     def inspect(run_id: RunId):
         return archived(run_id)[1]
 
-    @api.post("/api/runs/{run_id}/rerun", status_code=201)
-    def rerun(run_id: RunId):
-        spec, _ = archived(run_id)
+    def replayable(run_id: int):
+        spec, report = archived(run_id)
         if spec["version"] != 1:
             raise HTTPException(
                 409, "This version of the runner cannot replay that snapshot"
             )
+        return spec, report
+
+    @api.get("/api/runs/{run_id}/evidence")
+    def evidence(run_id: RunId):
+        spec, report = replayable(run_id)
+        # The first fields show the recorded checks. The snapshot travels with them.
+        payload = json.dumps(
+            {"evidence_version": 1, "report": report, "snapshot": spec},
+            indent=2,
+            ensure_ascii=False,
+        ).encode()
+        if len(payload) > MAX_INPUT:
+            raise HTTPException(409, "This run exceeds the CLI replay limit")
+        return Response(
+            payload,
+            media_type="application/json",
+            headers={
+                "Content-Disposition": f'attachment; filename="bench-run-{run_id}.json"',
+                "Cache-Control": "no-store",
+            },
+        )
+
+    @api.post("/api/runs/{run_id}/rerun", status_code=201)
+    def rerun(run_id: RunId):
+        spec, _ = replayable(run_id)
         return history.record(spec, run_id)
 
     if DIST.is_dir():

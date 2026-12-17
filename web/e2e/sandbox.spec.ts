@@ -1,3 +1,4 @@
+import { readFile } from "node:fs/promises";
 import { test, expect } from "@playwright/test";
 import AxeBuilder from "@axe-core/playwright";
 
@@ -274,3 +275,53 @@ test("Guide, comparison and history work on a narrow keyboard viewport", async (
     await expect(button(name)).toBeFocused();
   }
 });
+
+for (const width of [1280, 320]) {
+  test(
+    "Download the original failure and baseline at " + width,
+    async ({ page }) => {
+      await page.setViewportSize({ width, height: 800 });
+      await page.goto("/");
+      const link = page.getByRole("link", { name: "Export run" });
+      await expect(page.getByText("Sample run")).toBeVisible();
+      await expect(link).toHaveCount(0);
+      const pending = page.waitForResponse(
+        (r) => r.url().endsWith("/api/runs") && r.request().method() === "POST",
+      );
+      await page.getByRole("button", { name: "Run scenario" }).click();
+      const run = await (await pending).json();
+      await expect(link).toBeVisible();
+      await page.reload();
+      await page.getByRole("button", { name: "Run history" }).click();
+      await page
+        .getByRole("button", {
+          name: new RegExp("^#" + run.id + "\\b.*Rate limited"),
+        })
+        .click();
+      await expect(link).toBeVisible();
+      expect(
+        await page.evaluate(
+          () => document.documentElement.scrollWidth <= window.innerWidth,
+        ),
+      ).toBe(true);
+      const downloading = page.waitForEvent("download");
+      await link.press("Enter");
+      const file = await downloading;
+      expect(file.suggestedFilename()).toBe("bench-run-" + run.id + ".json");
+      const saved = JSON.parse(await readFile(await file.path(), "utf8"));
+      expect(saved.report).toEqual(run);
+      expect(saved.snapshot.scenario.id).toBe("rate-limit");
+      expect(saved.report.result.checks).toContainEqual({
+        name: "HTTP status",
+        expected: "201 Created",
+        actual: "429 Too Many Requests",
+        passed: false,
+      });
+      expect(saved.report.baseline.passed).toBe(true);
+      await expect(
+        page.getByRole("heading", { name: "Rate limited" }),
+      ).toBeVisible();
+      await expect(link).toBeFocused();
+    },
+  );
+}

@@ -15,7 +15,7 @@ import (
 const (
 	maxInput  = 32 << 10
 	maxOutput = 128 << 10
-	usage     = "usage: bench run <scenario-id> | check | catalog | replay < snapshot.json"
+	usage     = "usage: bench run <scenario-id> | check | catalog | replay < snapshot-or-evidence.json"
 )
 
 func main() {
@@ -33,11 +33,9 @@ func run(args []string, in io.Reader, out io.Writer) (int, error) {
 		if err != nil || len(data) > maxInput {
 			return 2, errors.New("invalid snapshot size")
 		}
-		dec := json.NewDecoder(bytes.NewReader(data))
-		dec.DisallowUnknownFields()
-		var spec engine.Snapshot
-		if err := dec.Decode(&spec); err != nil || dec.Decode(new(any)) != io.EOF {
-			return 2, errors.New("expected one v1 snapshot")
+		spec, err := replayInput(data)
+		if err != nil {
+			return 2, err
 		}
 		return report(spec, out)
 	}
@@ -60,6 +58,32 @@ func run(args []string, in io.Reader, out io.Writer) (int, error) {
 	default:
 		return 2, errors.New(usage)
 	}
+}
+
+// Recompute from the original inputs only. The saved report is for inspection.
+func replayInput(data []byte) (engine.Snapshot, error) {
+	var spec engine.Snapshot
+	var fields map[string]json.RawMessage
+	if err := json.Unmarshal(data, &fields); err != nil {
+		return spec, errors.New("expected one snapshot or evidence file")
+	}
+	if _, ok := fields["evidence_version"]; ok {
+		var evidence struct {
+			Version  int                        `json:"evidence_version"`
+			Snapshot json.RawMessage            `json:"snapshot"`
+			Report   map[string]json.RawMessage `json:"report"`
+		}
+		if err := json.Unmarshal(data, &evidence); err != nil || len(fields) != 3 || evidence.Version != 1 || len(evidence.Report) == 0 {
+			return spec, errors.New("invalid or unsupported evidence file")
+		}
+		data = evidence.Snapshot
+	}
+	dec := json.NewDecoder(bytes.NewReader(data))
+	dec.DisallowUnknownFields()
+	if err := dec.Decode(&spec); err != nil {
+		return spec, errors.New("expected one v1 snapshot")
+	}
+	return spec, nil
 }
 
 func report(s engine.Snapshot, out io.Writer) (int, error) {

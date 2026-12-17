@@ -26,6 +26,10 @@ In the first JSON report find `result.checks`. The time check passes. The server
 4. **Follow the browser route.** The Run button in [main.tsx](../web/src/main.tsx) posts a scenario ID to [FastAPI](../app/main.py). Python obtains the saved input from the cached Go catalog. [History.record](../app/history.py) calls the [worker adapter](../app/runner.py), which sends the snapshot to `bin/bench replay` over stdin. This reaches the same `Execute` function as the CLI. Python validates the report, saves it in SQLite and returns it with a run ID. [Report.tsx](../web/src/Report.tsx) displays the failed check.
 5. **Try a rerun.** Run history reads the original report. Rerun executes the stored snapshot again without reading current fixture values. The new row points to the original. The CLI itself has no database and writes no history.
 
+### Take the failure with you
+
+Choose **Export run** on that saved report. Run `./bin/bench replay < bench-run-1.json` with the downloaded filename. Compare the new `result.checks` with `report.result.checks` in the file. Both should show the 201 versus 429 difference. See the [first-run audit](first-run-audit.md) for the lab steps behind this feature.
+
 ## Pick a test
 
 | If you change | Start here |
@@ -33,6 +37,7 @@ In the first JSON report find `result.checks`. The time check passes. The server
 | A deadline or duplicate handling | [TestTimeBoundaries and TestReceiverKeysByID](../internal/engine/engine_test.go) |
 | The CI pass criteria | [TestUnexpectedSuccessAndDifferentFailureFailCI](../cmd/bench/main_test.go) and the independent [expectations](../cmd/bench/check.go) |
 | API or CLI output | [test_cli_and_browser_api_have_identical_reports](../tests/test_worker.py) |
+| Exported evidence | [test_export_replays_archived_inputs](../tests/test_sandbox.py) and [TestEvidenceRecomputesVerdict](../cmd/bench/main_test.go) |
 | Replay behavior | [test_v1_history_before_go_migration](../tests/test_sandbox.py) |
 | The timeline or a keyboard action | [Chromium sandbox tests](../web/e2e/sandbox.spec.ts) |
 

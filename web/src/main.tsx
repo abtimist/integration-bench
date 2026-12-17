@@ -198,7 +198,8 @@ function Bench({ catalog }: { catalog: Catalog }) {
                 <li>
                   Open <b>Run history</b>, select an earlier failure and choose{" "}
                   <b>Rerun</b> to verify the same diagnosis with the saved
-                  inputs.
+                  inputs. Choose <b>Export run</b> to save its checks, baseline
+                  and replay input as JSON.
                 </li>
               </ol>
               <p>

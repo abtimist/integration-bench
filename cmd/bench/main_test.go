@@ -98,3 +98,59 @@ func TestBoundedProtocol(t *testing.T) {
 		}
 	}
 }
+
+func TestEvidenceRecomputesVerdict(t *testing.T) {
+	specs, err := engine.Catalog()
+	if err != nil {
+		t.Fatal(err)
+	}
+	var spec engine.Snapshot
+	for _, s := range specs {
+		if s.Scenario.ID == "rate-limit" {
+			spec = s
+		}
+	}
+	evidence := map[string]any{"evidence_version": 1, "snapshot": spec, "report": map[string]any{"result": map[string]any{"passed": true}}}
+	input, err := json.Marshal(evidence)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var out bytes.Buffer
+	code, err := run([]string{"replay"}, bytes.NewReader(input), &out)
+	if err != nil || code != 0 {
+		t.Fatal(err, code)
+	}
+	var report engine.Report
+	if err := json.Unmarshal(out.Bytes(), &report); err != nil {
+		t.Fatal(err)
+	}
+	if report.Result.Passed || report.Result.Title != "Rate limit exceeded" {
+		t.Fatal(report.Result)
+	}
+}
+
+func TestInvalidEvidence(t *testing.T) {
+	specs, err := engine.Catalog()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, change := range []func(map[string]any){
+		func(e map[string]any) { e["evidence_version"] = 2 },
+		func(e map[string]any) { delete(e, "report") },
+		func(e map[string]any) { delete(e, "snapshot") },
+		func(e map[string]any) { e["extra"] = true },
+		func(e map[string]any) { s := specs[0]; s.Request.Path = "/unknown"; e["snapshot"] = s },
+		func(e map[string]any) { s := specs[0]; s.Version = 2; e["snapshot"] = s },
+	} {
+		e := map[string]any{"evidence_version": 1, "snapshot": specs[0], "report": map[string]any{"id": 1}}
+		change(e)
+		input, err := json.Marshal(e)
+		if err != nil {
+			t.Fatal(err)
+		}
+		code, err := run([]string{"replay"}, bytes.NewReader(input), io.Discard)
+		if code != 2 || err == nil {
+			t.Fatalf("accepted bad evidence: %s", input)
+		}
+	}
+}

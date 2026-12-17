@@ -207,3 +207,47 @@ def test_version_rejection_is_not_a_workflow_failure(tmp_path, client):
         )
     assert client.post("/api/runs/1/rerun").status_code == 409
     assert len(client.get("/api/runs").json()["items"]) == 1
+
+
+@pytest.mark.parametrize("scenario", LEGACY)
+def test_export_replays_archived_inputs(client, monkeypatch, scenario):
+    import subprocess
+
+    from app.runner import BINARY, MAX_INPUT
+
+    original = client.post("/api/runs", json={"scenario": scenario}).json()
+    monkeypatch.setitem(snapshots(), scenario, {})
+    export = client.get("/api/runs/1/evidence")
+    assert export.status_code == 200
+    assert (
+        export.headers["content-disposition"]
+        == 'attachment; filename="bench-run-1.json"'
+    )
+    assert export.headers["content-type"] == "application/json"
+    assert export.headers["cache-control"] == "no-store"
+    assert len(export.content) <= MAX_INPUT
+    assert export.json() == {
+        "evidence_version": 1,
+        "snapshot": LEGACY[scenario]["spec"],
+        "report": original,
+    }
+    cli = json.loads(
+        subprocess.check_output([BINARY, "replay"], input=export.content, timeout=3)
+    )
+    assert cli == LEGACY[scenario]["report"]
+    assert len(client.get("/api/runs").json()["items"]) == 1
+
+
+def test_download_rerun_and_reject_unavailable_evidence(client, tmp_path):
+    assert client.get("/api/runs/1/evidence").status_code == 404
+    client.post("/api/runs", json={"scenario": "rate-limit"})
+    rerun = client.post("/api/runs/1/rerun").json()
+    report = client.get("/api/runs/2/evidence").json()["report"]
+    assert report == rerun and report["parent"] == 1
+    with sqlite3.connect(tmp_path / "test.db") as db:
+        db.execute("UPDATE runs SET spec=? WHERE id=1", (json.dumps({"version": 2}),))
+        db.execute(
+            "UPDATE runs SET report=? WHERE id=2", (json.dumps({"name": "x" * 32768}),)
+        )
+    assert client.get("/api/runs/1/evidence").status_code == 409
+    assert client.get("/api/runs/2/evidence").status_code == 409

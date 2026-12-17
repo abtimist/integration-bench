@@ -9,6 +9,7 @@ import {
   Clock3,
   Columns2,
   Copy,
+  Download,
   ListChecks,
   X,
 } from "lucide-react";
@@ -263,7 +264,20 @@ export default function ReportView({ report }: { report: Report }) {
             {result.duration} ms simulated
           </span>
         </div>
-        <Comparison report={report} />
+        <div className="report-actions">
+          {report.id && (
+            <a
+              className="export-run"
+              href={`/api/runs/${report.id}/evidence`}
+              download
+              title="Download JSON with checks, baseline and replay input"
+            >
+              <Download aria-hidden="true" />
+              Export run
+            </a>
+          )}
+          <Comparison report={report} />
+        </div>
       </div>
       <section className={"verdict " + (result.passed ? "pass" : "fail")}>
         <Icon />
