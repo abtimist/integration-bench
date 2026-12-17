@@ -45,5 +45,17 @@
       "name": "Avery Chen",
       "sync_state": "created"
     }
+  },
+  {
+    "id": "expired-auth",
+    "name": "Expired auth",
+    "description": "Simulate the CRM returning 401 for an expired session.",
+    "latency_ms": 52,
+    "status": 401,
+    "headers": {},
+    "body": {
+      "error": "session_expired",
+      "message": "Session expired"
+    }
   }
 ]

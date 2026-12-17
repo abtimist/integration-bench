@@ -135,6 +135,9 @@ def sync(spec: dict, fixture: dict) -> dict:
         else:
             title = "Response schema mismatch"
             diagnosis = f"The CRM returned {status_text(status)}. Expected {schema['expected']}, got {schema['actual']}."
+    elif status == 401:
+        title = "Session expired"
+        diagnosis = f"Expected {status_text(expected)}, got {status_text(status)}. This fixture simulates an expired CRM session."
     else:
         title = "Rate limit exceeded"
         diagnosis = f"Expected {expected} Created, got {status_text(status)}. Retry after {response['headers']['Retry-After']} seconds."

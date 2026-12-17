@@ -6,6 +6,7 @@ import {
   ChevronDown,
   FlaskConical,
   Gauge,
+  LockKeyhole,
   FileWarning,
   Timer,
   Play,
@@ -23,6 +24,7 @@ const icons: Record<string, LucideIcon> = {
   healthy: CheckCircle2,
   "rate-limit": Gauge,
   timeout: Timer,
+  "expired-auth": LockKeyhole,
   "invalid-schema": FileWarning,
 };
 

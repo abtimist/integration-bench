@@ -24,6 +24,7 @@ def test_sample_is_not_saved(tmp_path, client):
     "scenario, status, duration, failures",
     [
         ("healthy", "201 Created", 126, []),
+        ("expired-auth", "401 Unauthorized", 52, ["HTTP status"]),
         ("invalid-schema", "201 Created", 118, ["Response schema"]),
         ("timeout", "No HTTP response", 1000, ["Response time"]),
         ("rate-limit", "429 Too Many Requests", 84, ["HTTP status"]),
@@ -81,3 +82,11 @@ def test_schema_checks_success_body(payload, diagnostic):
     result = execute(spec)["result"]
     assert result["checks"][-1]["actual"] == diagnostic
     assert result["steps"][-1]["failed"]
+
+
+def test_expired_session_is_a_fixed_response(client):
+    run = client.post("/api/runs", json={"scenario": "expired-auth"}).json()
+    request, response = run["result"]["steps"]
+    assert request["headers"] == {"Content-Type": "application/json"}
+    assert response["body"]["error"] == "session_expired"
+    assert response["detail"] == "401 Unauthorized"

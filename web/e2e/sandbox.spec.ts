@@ -114,3 +114,19 @@ test("Invalid schema is identified even on a successful HTTP status", async ({
     '"id": 142',
   );
 });
+
+test("Expired auth shows a synthetic 401", async ({ page }) => {
+  await page.goto("/");
+  await page.getByRole("button", { name: "Expired auth" }).click();
+  await page.getByRole("button", { name: "Run scenario" }).click();
+  await expect(
+    page.getByRole("row", { name: /Failed HTTP status/ }),
+  ).toContainText("401 Unauthorized");
+  await expect(page.getByRole("region", { name: "Inspector" })).toContainText(
+    "session_expired",
+  );
+  await page.getByRole("button", { name: "Compare baseline" }).click();
+  await expect(
+    page.getByRole("dialog").getByRole("row", { name: /HTTP status/ }),
+  ).toContainText("201 Created");
+});
