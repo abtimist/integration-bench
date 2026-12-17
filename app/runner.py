@@ -203,6 +203,9 @@ def webhook(spec: dict, fixture: dict) -> dict:
     if writes != 1:
         title = "Unexpected write count"
         diagnosis = f"Expected one contact write for the event, got {writes}."
+    elif first > deadline:
+        title = "Delivery target missed"
+        diagnosis = f"The event arrived {first - deadline} ms late. The receiver still acknowledged it and wrote the contact once."
     elif len(fixture["deliveries_ms"]) > 1:
         title = "Duplicate safely ignored"
         diagnosis = f"Event {spec['request']['body']['event_id']} arrived twice. The receiver recognized the same event ID and wrote the contact once."

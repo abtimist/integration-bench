@@ -66,5 +66,13 @@
       42,
       180
     ]
+  },
+  {
+    "id": "delayed",
+    "name": "Delayed delivery",
+    "description": "Process a contact event that arrives after the 500 ms delivery target.",
+    "deliveries_ms": [
+      1800
+    ]
   }
 ]

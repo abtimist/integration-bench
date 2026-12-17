@@ -152,3 +152,23 @@ test("Duplicate delivery is acknowledged and applied once", async ({
   await expect(receipts.first()).toContainText("applied");
   await expect(receipts.last()).toContainText("duplicate_ignored");
 });
+
+test("Delayed delivery misses the timing target but still writes once", async ({
+  page,
+}) => {
+  await page.goto("/");
+  const button = (name: string) => page.getByRole("button", { name });
+  await button("Delayed delivery").click();
+  await button("Run scenario").click();
+  await expect(
+    page.getByRole("row", { name: /Failed First delivery/ }),
+  ).toContainText("1800 ms");
+  await expect(
+    page.getByRole("row", { name: /Passed Contact writes/ }),
+  ).toBeVisible();
+  await expect(page.getByText(/1300 ms late/)).toBeVisible();
+  await button("Compare baseline").click();
+  await expect(
+    page.getByRole("dialog").getByRole("row", { name: /First delivery/ }),
+  ).toContainText("42 ms");
+});

@@ -118,3 +118,17 @@ def test_receiver_tracks_ids_not_payloads():
     for key in ["a", "b", "b", "a"]:
         receiver.receive({"event_id": key, "contact": {"id": "ct_001"}})
     assert len(receiver.writes) == 2
+
+
+def test_delayed_delivery(client):
+    report = client.post("/api/runs", json={"scenario": "delayed"}).json()
+    assert report["baseline"]["passed"]
+    result = report["result"]
+    assert not result["passed"]
+    assert result["duration"] == 1800
+    assert result["steps"][1]["body"]["writes"] == 1
+    assert [(c["name"], c["passed"]) for c in result["checks"]] == [
+        ("First delivery", False),
+        ("Contact writes", True),
+    ]
+    assert "1300 ms late" in result["diagnosis"]
