@@ -24,6 +24,7 @@ def test_sample_is_not_saved(tmp_path, client):
     "scenario, status, duration, failures",
     [
         ("healthy", "201 Created", 126, []),
+        ("invalid-schema", "201 Created", 118, ["Response schema"]),
         ("timeout", "No HTTP response", 1000, ["Response time"]),
         ("rate-limit", "429 Too Many Requests", 84, ["HTTP status"]),
     ],
@@ -64,3 +65,19 @@ def test_deadline_boundary():
         assert result["passed"] is passed
         if not passed:
             assert result["steps"][-1]["body"]["response"] is None
+
+
+@pytest.mark.parametrize(
+    "payload, diagnostic",
+    [
+        ({"id": 142}, "$.id → number"),
+        ({"id": "ct_0142"}, "$.name → missing"),
+        ({"id": None}, "$.id → null"),
+    ],
+)
+def test_schema_checks_success_body(payload, diagnostic):
+    spec = snapshot("healthy")
+    spec["scenario"] = dict(spec["scenario"], body=payload)
+    result = execute(spec)["result"]
+    assert result["checks"][-1]["actual"] == diagnostic
+    assert result["steps"][-1]["failed"]

@@ -44,6 +44,29 @@ def status_text(code: int) -> str:
     return f"{code} {HTTPStatus(code).phrase}"
 
 
+def validate_body(expected: dict, actual: dict) -> dict:
+    """Compare the flat, required string fields in our saved success response."""
+    for field in expected:
+        if field not in actual:
+            actual_type = "missing"
+        elif isinstance(actual[field], str):
+            continue
+        else:
+            value = actual[field]
+            actual_type = {
+                int: "number",
+                float: "number",
+                bool: "boolean",
+                type(None): "null",
+                list: "array",
+                dict: "object",
+            }[type(value)]
+        return check(
+            "Response schema", f"$.{field} → string", f"$.{field} → {actual_type}"
+        )
+    return check("Response schema", "Valid", "Valid")
+
+
 def sync(spec: dict, fixture: dict) -> dict:
     request = spec["request"]
     deadline = spec["deadline_ms"]
@@ -102,10 +125,16 @@ def sync(spec: dict, fixture: dict) -> dict:
         check("HTTP status", status_text(expected), status_text(status)),
     ]
     if status == expected:
-        title = "Contact created"
-        diagnosis = (
-            f"The CRM saved {request['body']['name']} as {response['body']['id']}."
-        )
+        schema = validate_body(spec["baseline"]["body"], response["body"])
+        checks.append(schema)
+        if schema["passed"]:
+            title = "Contact created"
+            diagnosis = (
+                f"The CRM saved {request['body']['name']} as {response['body']['id']}."
+            )
+        else:
+            title = "Response schema mismatch"
+            diagnosis = f"The CRM returned {status_text(status)}. Expected {schema['expected']}, got {schema['actual']}."
     else:
         title = "Rate limit exceeded"
         diagnosis = f"Expected {expected} Created, got {status_text(status)}. Retry after {response['headers']['Retry-After']} seconds."
@@ -125,7 +154,7 @@ def sync(spec: dict, fixture: dict) -> dict:
                 "kind": "Response",
                 "headers": response["headers"],
                 "body": response["body"],
-                "failed": status != expected,
+                "failed": not all(c["passed"] for c in checks),
             },
         ],
     }

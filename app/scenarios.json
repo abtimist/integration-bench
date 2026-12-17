@@ -32,5 +32,18 @@
     "name": "Request timeout",
     "description": "The CRM takes longer than the 1,000 ms client deadline.",
     "latency_ms": 2400
+  },
+  {
+    "id": "invalid-schema",
+    "name": "Invalid schema",
+    "description": "The CRM returns a number where the contact ID must be a string.",
+    "latency_ms": 118,
+    "status": 201,
+    "headers": {},
+    "body": {
+      "id": 142,
+      "name": "Avery Chen",
+      "sync_state": "created"
+    }
   }
 ]

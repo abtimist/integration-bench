@@ -6,6 +6,7 @@ import {
   ChevronDown,
   FlaskConical,
   Gauge,
+  FileWarning,
   Timer,
   Play,
   ShieldCheck,
@@ -22,6 +23,7 @@ const icons: Record<string, LucideIcon> = {
   healthy: CheckCircle2,
   "rate-limit": Gauge,
   timeout: Timer,
+  "invalid-schema": FileWarning,
 };
 
 async function api<T>(path: string, options?: RequestInit): Promise<T> {

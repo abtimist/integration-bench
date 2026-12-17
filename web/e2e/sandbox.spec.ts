@@ -14,7 +14,7 @@ test("healthy and rate-limited writes from the sandbox", async ({ page }) => {
   await button("Run scenario").press("Enter");
   await expect(page.getByText("Contact created")).toBeVisible();
   await expect(
-    page.getByRole("region", { name: "Checks" }).getByText("2 of 2 passed"),
+    page.getByRole("region", { name: "Checks" }).getByText("3 of 3 passed"),
   ).toBeVisible();
   await button("Rate limited").click();
   await button("Run scenario").click();
@@ -95,4 +95,22 @@ test("Request timeout stops at the deadline without a response", async ({
   await expect(
     page.getByRole("dialog").getByRole("row", { name: /Response time/ }),
   ).toContainText("126 ms");
+});
+
+test("Invalid schema is identified even on a successful HTTP status", async ({
+  page,
+}) => {
+  await page.goto("/");
+  await page.getByRole("button", { name: "Invalid schema" }).click();
+  await page.getByRole("button", { name: "Run scenario" }).click();
+  await expect(
+    page.getByRole("row", { name: /Passed HTTP status/ }),
+  ).toContainText("201 Created");
+  await expect(
+    page.getByRole("row", { name: /Failed Response schema/ }),
+  ).toContainText("$.id → number");
+  await page.getByRole("button", { name: "Compare baseline" }).click();
+  await expect(page.getByRole("dialog").locator("pre").last()).toContainText(
+    '"id": 142',
+  );
 });
