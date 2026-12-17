@@ -831,3 +831,87 @@ dialog:has(.guide) {
   padding-top: 19px;
   border-top: 1px solid var(--line);
 }
+nav {
+  gap: 26px;
+}
+nav button {
+  align-items: center;
+  color: var(--muted);
+  border-radius: 0;
+}
+nav button:hover {
+  color: var(--blue);
+  background: none;
+}
+.summary-status {
+  flex-wrap: wrap;
+}
+h1:focus {
+  outline: none;
+}
+.history {
+  display: block;
+  max-width: 1050px;
+}
+.history > p {
+  margin: 8px 0 24px;
+}
+.history .secondary {
+  margin: 20px auto;
+}
+.history [role="status"] {
+  padding: 18px;
+}
+.entry {
+  display: grid;
+  grid-template-columns: 64px 1fr 1.4fr 1.5fr 20px;
+  text-align: left;
+  width: 100%;
+  padding: 18px 22px;
+  gap: 12px;
+  border-radius: 12px;
+}
+.entry + .entry {
+  border-top: 1px solid var(--line);
+}
+.entry strong {
+  font-weight: 610;
+}
+.run-id,
+.entry small {
+  font-weight: 460;
+  color: var(--muted);
+}
+.run-id {
+  font-family: var(--mono);
+}
+.entry span {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.entry small {
+  text-align: right;
+}
+@media (max-width: 850px) {
+  .entry {
+    grid-template-columns: auto 1fr 20px;
+    gap: 8px;
+    font-size: 13px;
+    padding: 16px;
+  }
+  .entry small,
+  .entry span:not(.run-id) {
+    grid-column: 2;
+    text-align: left;
+  }
+  .entry > svg {
+    grid-column: 3;
+    grid-row: 1/4;
+  }
+}
+@media (min-width: 741px) and (max-width: 825px) {
+  .tools .local {
+    display: none;
+  }
+}

@@ -172,3 +172,49 @@ test("Delayed delivery misses the timing target but still writes once", async ({
     page.getByRole("dialog").getByRole("row", { name: /First delivery/ }),
   ).toContainText("42 ms");
 });
+
+for (const width of [1240, 320]) {
+  test("Open and rerun a previous scenario at " + width, async ({ page }) => {
+    await page.setViewportSize({ width, height: 900 });
+    const button = (name: string | RegExp) =>
+      page.getByRole("button", { name });
+    await page.goto("/");
+    const response = page.waitForResponse(
+      (r) => r.url().endsWith("/api/runs") && r.request().method() === "POST",
+    );
+    await button("Run scenario").click();
+    const first = await (await response).json();
+    await expect(button("Rerun #" + first.id)).toBeVisible();
+    await page.reload();
+    await button("Run history").click();
+    const item = button(new RegExp("#" + first.id + "\\b.*Rate limited"));
+    await expect(item).toBeVisible();
+    expect(
+      await page.evaluate(
+        () => document.documentElement.scrollWidth <= window.innerWidth,
+      ),
+    ).toBe(true);
+    await item.press("Enter");
+    await expect(
+      page.getByRole("heading", { name: "Rate limited" }),
+    ).toBeFocused();
+    const replay = page.waitForResponse((r) => r.url().endsWith("/rerun"));
+    await button("Rerun #" + first.id).click();
+    const second = await (await replay).json();
+    expect(second.result).toEqual(first.result);
+    expect(second.baseline).toEqual(first.baseline);
+    expect(second.id).not.toEqual(first.id);
+    await expect(
+      page.getByText("Run #" + second.id + " · Rerun of #" + first.id),
+    ).toBeVisible();
+    expect(
+      await page.evaluate(
+        () => document.documentElement.scrollWidth <= window.innerWidth,
+      ),
+    ).toBe(true);
+    await button("Run history").click();
+    await expect(button(/Rerun of/).first()).toBeVisible();
+    await button("Sandbox").click();
+    await expect(button("Rerun #" + second.id)).toBeVisible();
+  });
+}

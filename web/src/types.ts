@@ -25,6 +25,9 @@ export type Result = {
 };
 export type Report = {
   id?: number;
+  parent?: number | null;
+  group?: string;
+  path?: string;
   name: string;
   scenario: string;
   result: Result;

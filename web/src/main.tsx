@@ -12,6 +12,8 @@ import {
   FileWarning,
   Timer,
   Play,
+  History as HistoryIcon,
+  RotateCcw,
   ShieldCheck,
   Workflow,
   type LucideIcon,
@@ -19,6 +21,8 @@ import {
 import "@fontsource-variable/inter";
 import "@fontsource-variable/jetbrains-mono";
 import "./style.css";
+import History from "./History";
+import { api } from "./api";
 import ReportView, { Modal } from "./Report";
 import type { Catalog, Report, Scenario } from "./types";
 
@@ -31,12 +35,6 @@ const icons: Record<string, LucideIcon> = {
   "expired-auth": LockKeyhole,
   "invalid-schema": FileWarning,
 };
-
-async function api<T>(path: string, options?: RequestInit): Promise<T> {
-  const response = await fetch("/api/" + path, options);
-  if (!response.ok) throw new Error("Request failed");
-  return response.json();
-}
 
 function Scenarios({
   scenarios,
@@ -102,11 +100,20 @@ function Scenarios({
 }
 
 function Bench({ catalog }: { catalog: Catalog }) {
+  const [history, setHistory] = useState(false);
   const [selected, setSelected] = useState(catalog.sample.scenario);
   const [report, setReport] = useState<Report | null>(catalog.sample);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(false);
-  const scenario = catalog.scenarios.find((s) => s.id === selected)!;
+  const scenario = catalog.scenarios.find((s) => s.id === selected);
+  function open(run: Report) {
+    setHistory(false);
+    setSelected(run.scenario);
+    setReport(run);
+    setError(false);
+    window.scrollTo(0, 0);
+    requestAnimationFrame(() => document.querySelector("h1")?.focus());
+  }
   function choose(id: string) {
     if (id === selected) return;
     setSelected(id);
@@ -118,11 +125,15 @@ function Bench({ catalog }: { catalog: Catalog }) {
     setError(false);
     try {
       setReport(
-        await api<Report>("runs", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ scenario: selected }),
-        }),
+        report?.id
+          ? await api<Report>("runs/" + report.id + "/rerun", {
+              method: "POST",
+            })
+          : await api<Report>("runs", {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({ scenario: selected }),
+            }),
       );
     } catch {
       setError(true);
@@ -130,58 +141,6 @@ function Bench({ catalog }: { catalog: Catalog }) {
       setBusy(false);
     }
   }
-  return (
-    <main className="layout">
-      <Scenarios
-        scenarios={catalog.scenarios}
-        selected={selected}
-        choose={choose}
-        busy={busy}
-      />
-      <div className="workspace" aria-busy={busy}>
-        <div className="hero">
-          <div>
-            <div className="route">
-              <Workflow />
-              {scenario.group}
-              <span>/</span>
-              <code>POST {scenario.path}</code>
-            </div>
-            <h1>{scenario.name}</h1>
-          </div>
-          <button className="primary" disabled={busy} onClick={run}>
-            <Play fill="currentColor" />
-            {busy ? "Running…" : "Run scenario"}
-          </button>
-        </div>
-        {error && (
-          <p role="alert">
-            Couldn’t finish the run. Check the local service and try again.
-          </p>
-        )}
-        {report ? (
-          <ReportView key={report.id ?? "sample"} report={report} />
-        ) : (
-          <section className="empty card">
-            <FlaskConical />
-            <h2>Ready to run</h2>
-            <p>{scenario.description}</p>
-            <p>Run this scenario to inspect its timeline and checks.</p>
-          </section>
-        )}
-      </div>
-    </main>
-  );
-}
-
-function App() {
-  const [catalog, setCatalog] = useState<Catalog>();
-  const [failed, setFailed] = useState(false);
-  useEffect(() => {
-    api<Catalog>("scenarios")
-      .then(setCatalog)
-      .catch(() => setFailed(true));
-  }, []);
   return (
     <>
       <div className="bar">
@@ -191,10 +150,22 @@ function App() {
             Integration Bench
           </div>
           <nav>
-            <span aria-current="page">
+            <button
+              aria-current={!history ? "page" : undefined}
+              disabled={busy}
+              onClick={() => setHistory(false)}
+            >
               <FlaskConical />
               Sandbox
-            </span>
+            </button>
+            <button
+              aria-current={history ? "page" : undefined}
+              disabled={busy}
+              onClick={() => setHistory(true)}
+            >
+              <HistoryIcon />
+              Run history
+            </button>
           </nav>
           <div className="tools">
             <span className="local">Local only</span>
@@ -223,6 +194,11 @@ function App() {
                 <li>
                   Run <b>Healthy sync</b> to verify the passing checks.
                 </li>
+                <li>
+                  Open <b>Run history</b>, select an earlier failure and choose{" "}
+                  <b>Rerun</b> to verify the same diagnosis with the saved
+                  inputs.
+                </li>
               </ol>
               <p>
                 All event times are simulated. No live provider or credentials
@@ -232,6 +208,68 @@ function App() {
           </div>
         </div>
       </div>
+      {history ? (
+        <History onOpen={open} />
+      ) : (
+        <main className="layout">
+          <Scenarios
+            scenarios={catalog.scenarios}
+            selected={selected}
+            choose={choose}
+            busy={busy}
+          />
+          <div className="workspace" aria-busy={busy}>
+            <div className="hero">
+              <div>
+                <div className="route">
+                  <Workflow />
+                  {report?.group ?? scenario?.group}
+                  <span>/</span>
+                  <code>POST {report?.path ?? scenario?.path}</code>
+                </div>
+                <h1 tabIndex={-1}>{report?.name ?? scenario?.name}</h1>
+              </div>
+              <button className="primary" disabled={busy} onClick={run}>
+                {report?.id ? <RotateCcw /> : <Play fill="currentColor" />}
+                {busy
+                  ? "Running…"
+                  : report?.id
+                    ? "Rerun #" + report.id
+                    : "Run scenario"}
+              </button>
+            </div>
+            {error && (
+              <p role="alert">
+                Couldn’t finish the run. Check the local service and try again.
+              </p>
+            )}
+            {report ? (
+              <ReportView key={report.id ?? "sample"} report={report} />
+            ) : (
+              <section className="empty card">
+                <FlaskConical />
+                <h2>Ready to run</h2>
+                <p>{scenario?.description}</p>
+                <p>Run this scenario to inspect its timeline and checks.</p>
+              </section>
+            )}
+          </div>
+        </main>
+      )}
+    </>
+  );
+}
+
+function App() {
+  const [catalog, setCatalog] = useState<Catalog>();
+  const [failed, setFailed] = useState(false);
+  useEffect(() => {
+    api<Catalog>("scenarios")
+      .then(setCatalog)
+      .catch(() => setFailed(true));
+  }, []);
+  return (
+    <>
       {catalog ? (
         <Bench catalog={catalog} />
       ) : failed ? (

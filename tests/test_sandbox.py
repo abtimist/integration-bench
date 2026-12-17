@@ -132,3 +132,37 @@ def test_delayed_delivery(client):
         ("Contact writes", True),
     ]
     assert "1300 ms late" in result["diagnosis"]
+
+
+@pytest.mark.parametrize("scenario", SCENARIOS)
+def test_replay_reads_saved_inputs_after_restart(
+    tmp_path, client, monkeypatch, scenario
+):
+    original = client.post("/api/runs", json={"scenario": scenario}).json()
+    endpoint = f"/api/runs/{original['id']}"
+    monkeypatch.setitem(SCENARIOS, scenario, {"id": scenario})
+    monkeypatch.setitem(SCENARIOS, "healthy", {})
+    restarted = TestClient(create_app(tmp_path / "test.db"))
+    assert restarted.get(endpoint).json() == original
+    replay = restarted.post(endpoint + "/rerun").json()
+    assert replay["id"] != original["id"]
+    assert replay["parent"] == original["id"]
+    for field in ("result", "baseline", "name", "scenario"):
+        assert replay[field] == original[field]
+    assert restarted.get(endpoint).json() == original
+
+
+def test_history_pagination(client):
+    assert client.get("/api/runs").json() == {"items": [], "more": False}
+    assert client.post("/api/runs/7/rerun").status_code == 404
+    assert client.get("/api/runs/7").status_code == 404
+    for _ in range(14):
+        client.post("/api/runs", json={"scenario": "healthy"})
+    page = client.get("/api/runs").json()
+    assert page["more"]
+    cursor = page["items"][-1]["id"]
+    next_page = client.get(f"/api/runs?before={cursor}").json()
+    assert not next_page["more"]
+    assert [r["id"] for r in page["items"] + next_page["items"]] == list(
+        range(14, 0, -1)
+    )

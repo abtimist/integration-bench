@@ -185,6 +185,8 @@ def execute(spec: dict) -> dict:
     run = webhook if "deliveries_ms" in spec["scenario"] else sync
     return {
         "scenario": spec["scenario"]["id"],
+        "group": "Webhooks" if run is webhook else "CRM sync",
+        "path": spec["request"]["path"],
         "name": spec["scenario"]["name"],
         "result": run(spec, spec["scenario"]),
         "baseline": run(spec, spec["baseline"]),

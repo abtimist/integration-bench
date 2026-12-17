@@ -254,7 +254,10 @@ export default function ReportView({ report }: { report: Report }) {
             <Icon />
             {result.passed ? "Passed" : "Failed"}
           </strong>
-          <span>{report.id ? "Run #" + report.id : "Sample run"}</span>
+          <span>
+            {report.id ? "Run #" + report.id : "Sample run"}
+            {report.parent && " · Rerun of #" + report.parent}
+          </span>
           <span>
             <Clock3 />
             {result.duration} ms simulated
