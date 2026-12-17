@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, useRef } from "react";
 import { Clock3, ChevronRight, CircleCheck, CircleX } from "lucide-react";
 import { api } from "./api";
 import type { Report } from "./types";
@@ -31,13 +31,18 @@ export default function History({ onOpen }: { onOpen: (run: Report) => void }) {
       setBusy(false);
     }
   }
+  const active = useRef<AbortController | null>(null);
   useEffect(() => {
     void fetchRuns();
+    return () => active.current?.abort();
   }, []);
   async function open(id: number) {
     setBusy(true);
     try {
-      onOpen(await api<Report>("runs/" + id));
+      active.current = new AbortController();
+      onOpen(
+        await api<Report>("runs/" + id, { signal: active.current.signal }),
+      );
     } catch {
       setFailed(true);
       setBusy(false);

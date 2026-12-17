@@ -249,7 +249,7 @@ export default function ReportView({ report }: { report: Report }) {
   return (
     <>
       <div className="summary">
-        <div role="status" className="summary-status">
+        <div className="summary-status">
           <strong className={result.passed ? "pass" : "fail"}>
             <Icon />
             {result.passed ? "Passed" : "Failed"}

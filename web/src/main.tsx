@@ -121,6 +121,7 @@ function Bench({ catalog }: { catalog: Catalog }) {
     setError(false);
   }
   async function run() {
+    if (busy) return;
     setBusy(true);
     setError(false);
     try {
@@ -218,6 +219,18 @@ function Bench({ catalog }: { catalog: Catalog }) {
             choose={choose}
             busy={busy}
           />
+          <span role="status" className="sr">
+            {busy
+              ? "Running scenario"
+              : report?.id
+                ? "Run " +
+                  report.id +
+                  ". " +
+                  report.result.title +
+                  ". " +
+                  report.result.diagnosis
+                : ""}
+          </span>
           <div className="workspace" aria-busy={busy}>
             <div className="hero">
               <div>
@@ -229,7 +242,7 @@ function Bench({ catalog }: { catalog: Catalog }) {
                 </div>
                 <h1 tabIndex={-1}>{report?.name ?? scenario?.name}</h1>
               </div>
-              <button className="primary" disabled={busy} onClick={run}>
+              <button className="primary" aria-disabled={busy} onClick={run}>
                 {report?.id ? <RotateCcw /> : <Play fill="currentColor" />}
                 {busy
                   ? "Running…"

@@ -915,3 +915,65 @@ h1:focus {
     display: none;
   }
 }
+
+@media (min-width: 941px) and (max-height: 830px) {
+  .wrap {
+    height: 62px;
+  }
+  .layout {
+    margin: 22px auto;
+  }
+  .hero {
+    margin-bottom: 12px;
+  }
+  .summary {
+    margin-bottom: 10px;
+  }
+  .verdict {
+    padding-block: 12px;
+  }
+  .checks,
+  .trace {
+    margin-top: 14px;
+  }
+  .inspector header,
+  .timeline header,
+  .checks header {
+    height: 47px;
+  }
+  .timeline button {
+    padding-block: 11px;
+  }
+  .timeline li + li::before {
+    top: -30px;
+    height: 49px;
+  }
+  th,
+  td {
+    padding-block: 10px;
+  }
+  thead th {
+    padding-block: 7px;
+  }
+}
+.entry:not(:first-child) {
+  border-top-left-radius: 0;
+  border-top-right-radius: 0;
+}
+.entry:not(:last-child) {
+  border-bottom-left-radius: 0;
+  border-bottom-right-radius: 0;
+}
+.primary[aria-disabled="true"] {
+  cursor: wait;
+  opacity: 0.75;
+}
+[role="alert"] {
+  border-radius: 9px;
+  margin-block: 12px;
+}
+[role="alert"] button {
+  margin-top: 6px;
+  padding: 6px 10px;
+  background: white;
+}

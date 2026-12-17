@@ -12,7 +12,9 @@ test("healthy and rate-limited writes from the sandbox", async ({ page }) => {
   await expect(page.getByText("Sample run")).toBeVisible();
   await button("Healthy sync").click();
   await button("Run scenario").press("Enter");
-  await expect(page.getByText("Contact created")).toBeVisible();
+  await expect(
+    page.getByRole("heading", { name: "Contact created" }),
+  ).toBeVisible();
   await expect(
     page.getByRole("region", { name: "Checks" }).getByText("3 of 3 passed"),
   ).toBeVisible();
@@ -74,7 +76,9 @@ for (const width of [1440, 390, 320]) {
     if (width < 740) {
       await page.getByRole("combobox").selectOption("healthy");
       await page.getByRole("button", { name: "Run scenario" }).click();
-      await expect(page.getByText("Contact created")).toBeVisible();
+      await expect(
+        page.getByRole("heading", { name: "Contact created" }),
+      ).toBeVisible();
     }
   });
 }
@@ -166,7 +170,9 @@ test("Delayed delivery misses the timing target but still writes once", async ({
   await expect(
     page.getByRole("row", { name: /Passed Contact writes/ }),
   ).toBeVisible();
-  await expect(page.getByText(/1300 ms late/)).toBeVisible();
+  await expect(
+    page.locator(".verdict").getByText(/1300 ms late/),
+  ).toBeVisible();
   await button("Compare baseline").click();
   await expect(
     page.getByRole("dialog").getByRole("row", { name: /First delivery/ }),
@@ -218,3 +224,53 @@ for (const width of [1240, 320]) {
     await expect(button("Rerun #" + second.id)).toBeVisible();
   });
 }
+
+test("The failed check fits a short laptop viewport", async ({ page }) => {
+  await page.setViewportSize({ width: 1366, height: 768 });
+  await page.goto("/");
+  await expect(
+    page.getByRole("row", { name: /Failed HTTP status/ }),
+  ).toBeInViewport({ ratio: 1 });
+});
+test("Recover from a local run error without losing keyboard focus", async ({
+  page,
+}) => {
+  await page.goto("/");
+  await page.route("**/api/runs", (route) => route.fulfill({ status: 503 }), {
+    times: 1,
+  });
+  await page.getByRole("button", { name: "Healthy sync" }).click();
+  const start = page.getByRole("button", { name: "Run scenario" });
+  await start.press("Enter");
+  await expect(page.getByRole("alert")).toContainText("try again");
+  await expect(start).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(
+    page.getByRole("heading", { name: "Contact created" }),
+  ).toBeVisible();
+  await expect(page.getByRole("alert")).toHaveCount(0);
+  await expect(page.getByRole("button", { name: /Rerun #/ })).toBeFocused();
+});
+test("Guide, comparison and history work on a narrow keyboard viewport", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 360, height: 780 });
+  await page.goto("/");
+  const button = (name: string) => page.getByRole("button", { name });
+  for (const name of ["Demo guide", "Compare baseline", "Run history"]) {
+    await button(name).press("Enter");
+    if (name !== "Run history") {
+      await expect(page.getByRole("dialog")).toBeVisible();
+    } else {
+      await expect(page.getByRole("heading", { name })).toBeVisible();
+    }
+    const audit = await new AxeBuilder({ page })
+      .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"])
+      .analyze();
+    expect(
+      audit.violations.map((v) => [v.id, v.nodes.map((n) => n.target)]),
+    ).toEqual([]);
+    await page.keyboard.press("Escape");
+    await expect(button(name)).toBeFocused();
+  }
+});
