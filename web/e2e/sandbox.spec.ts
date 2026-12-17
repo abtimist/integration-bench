@@ -78,3 +78,21 @@ for (const width of [1440, 390, 320]) {
     }
   });
 }
+
+test("Request timeout stops at the deadline without a response", async ({
+  page,
+}) => {
+  await page.goto("/");
+  await page.getByRole("button", { name: "Request timeout" }).click();
+  await page.getByRole("button", { name: "Run scenario" }).click();
+  await expect(
+    page.getByRole("row", { name: /Failed Response time/ }),
+  ).toContainText("No reply by 1000 ms");
+  await expect(page.getByRole("region", { name: "Inspector" })).toContainText(
+    "2400",
+  );
+  await page.getByRole("button", { name: "Compare baseline" }).click();
+  await expect(
+    page.getByRole("dialog").getByRole("row", { name: /Response time/ }),
+  ).toContainText("126 ms");
+});

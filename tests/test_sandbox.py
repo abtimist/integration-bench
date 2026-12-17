@@ -24,6 +24,7 @@ def test_sample_is_not_saved(tmp_path, client):
     "scenario, status, duration, failures",
     [
         ("healthy", "201 Created", 126, []),
+        ("timeout", "No HTTP response", 1000, ["Response time"]),
         ("rate-limit", "429 Too Many Requests", 84, ["HTTP status"]),
     ],
 )
@@ -52,3 +53,14 @@ def test_selection_only(client):
         ).status_code
         == 422
     )
+
+
+def test_deadline_boundary():
+    spec = snapshot("healthy")
+    for delay, passed in [(1000, True), (1001, False), (10**9, False)]:
+        spec["scenario"] = dict(spec["scenario"], latency_ms=delay)
+        result = execute(spec)["result"]
+        assert result["duration"] == 1000
+        assert result["passed"] is passed
+        if not passed:
+            assert result["steps"][-1]["body"]["response"] is None

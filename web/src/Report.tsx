@@ -102,7 +102,10 @@ function Inspector({ step }: { step: Step }) {
   return (
     <section className="inspector" aria-label="Inspector">
       <header>
-        <h2>{step.kind} body</h2>
+        <h2>
+          {step.kind}
+          {step.kind.endsWith("details") ? "" : " body"}
+        </h2>
         <span className="format">JSON</span>
         <button className="copy" aria-label="Copy JSON" onClick={copy}>
           <span role="status">{feedback}</span>
@@ -224,8 +227,8 @@ function Comparison({ report }: { report: Report }) {
       }
     >
       <p>
-        Both runs use the same input. Compare the healthy response with{" "}
-        {report.name.toLowerCase()}.
+        The same input is run against the healthy fixture and the selected
+        scenario.
       </p>
       <Checks result={report.result} baseline={report.baseline} />
       <div className="responses">

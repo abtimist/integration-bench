@@ -6,7 +6,11 @@
     "latency_ms": 126,
     "status": 201,
     "headers": {},
-    "body": {"id": "ct_0142", "name": "Avery Chen", "sync_state": "created"}
+    "body": {
+      "id": "ct_0142",
+      "name": "Avery Chen",
+      "sync_state": "created"
+    }
   },
   {
     "id": "rate-limit",
@@ -14,7 +18,19 @@
     "description": "The CRM rejects a contact write after its request quota is exhausted.",
     "latency_ms": 84,
     "status": 429,
-    "headers": {"Retry-After": "30"},
-    "body": {"error": "rate_limit_exceeded", "message": "Too many requests", "retry_after": 30}
+    "headers": {
+      "Retry-After": "30"
+    },
+    "body": {
+      "error": "rate_limit_exceeded",
+      "message": "Too many requests",
+      "retry_after": 30
+    }
+  },
+  {
+    "id": "timeout",
+    "name": "Request timeout",
+    "description": "The CRM takes longer than the 1,000 ms client deadline.",
+    "latency_ms": 2400
   }
 ]

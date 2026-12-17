@@ -46,8 +46,50 @@ def status_text(code: int) -> str:
 
 def sync(spec: dict, fixture: dict) -> dict:
     request = spec["request"]
-    response = mock_crm(request, fixture)
+    deadline = spec["deadline_ms"]
     elapsed = fixture["latency_ms"]
+    request_step = {
+        "name": "Request sent",
+        "at": 0,
+        "detail": f"{request['method']} {request['path']}",
+        "kind": "Request",
+        "headers": {"Content-Type": "application/json"},
+        "body": request["body"],
+    }
+    if elapsed > deadline:
+        # No response crossed the deadline. Stop the virtual clock here.
+        return {
+            "passed": False,
+            "title": "Request timed out",
+            "duration": deadline,
+            "diagnosis": f"No response by {deadline} ms. The CRM would take {elapsed} ms, so the write outcome is unknown.",
+            "checks": [
+                check(
+                    "Response time",
+                    f"≤ {deadline} ms",
+                    f"No reply by {deadline} ms",
+                    False,
+                )
+            ],
+            "focus": 1,
+            "steps": [
+                request_step,
+                {
+                    "name": "Deadline reached",
+                    "at": deadline,
+                    "detail": "No HTTP response",
+                    "kind": "Timeout details",
+                    "headers": {},
+                    "failed": True,
+                    "body": {
+                        "deadline_ms": deadline,
+                        "simulated_latency_ms": elapsed,
+                        "response": None,
+                    },
+                },
+            ],
+        }
+    response = mock_crm(request, fixture)
     expected = spec["baseline"]["status"]
     status = response["status"]
     checks = [
@@ -75,14 +117,7 @@ def sync(spec: dict, fixture: dict) -> dict:
         "checks": checks,
         "focus": 1,
         "steps": [
-            {
-                "name": "Request sent",
-                "at": 0,
-                "detail": f"{request['method']} {request['path']}",
-                "kind": "Request",
-                "headers": {"Content-Type": "application/json"},
-                "body": request["body"],
-            },
+            request_step,
             {
                 "name": "Response received",
                 "at": elapsed,

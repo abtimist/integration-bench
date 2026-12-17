@@ -6,6 +6,7 @@ import {
   ChevronDown,
   FlaskConical,
   Gauge,
+  Timer,
   Play,
   ShieldCheck,
   Workflow,
@@ -20,6 +21,7 @@ import type { Catalog, Report, Scenario } from "./types";
 const icons: Record<string, LucideIcon> = {
   healthy: CheckCircle2,
   "rate-limit": Gauge,
+  timeout: Timer,
 };
 
 async function api<T>(path: string, options?: RequestInit): Promise<T> {
