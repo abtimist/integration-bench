@@ -1,0 +1,273 @@
+import { useRef, useState, type ReactNode } from "react";
+import {
+  Activity,
+  ArrowDownLeft,
+  ArrowUpRight,
+  Check,
+  CircleCheck,
+  CircleX,
+  Clock3,
+  Columns2,
+  Copy,
+  ListChecks,
+  X,
+} from "lucide-react";
+import type { Report, Result, Step } from "./types";
+
+export function Modal({
+  button,
+  title,
+  children,
+}: {
+  button: ReactNode;
+  title: string;
+  children: ReactNode;
+}) {
+  const ref = useRef<HTMLDialogElement>(null);
+  return (
+    <>
+      <button className="secondary" onClick={() => ref.current?.showModal()}>
+        {button}
+      </button>
+      <dialog
+        ref={ref}
+        aria-label={title}
+        onClick={(e) => {
+          if (e.target === ref.current) ref.current?.close();
+        }}
+      >
+        <div className="dialog-content">
+          <header>
+            <h2>{title}</h2>
+            <button aria-label="Close" onClick={() => ref.current?.close()}>
+              <X />
+            </button>
+          </header>
+          {children}
+        </div>
+      </dialog>
+    </>
+  );
+}
+
+function Json({ body }: { body: Step["body"] }) {
+  const json = JSON.stringify(body, null, 2);
+  return (
+    <pre>
+      <code>
+        {json.split("\n").map((line, index) => (
+          <span className="line" key={index}>
+            <span aria-hidden="true" className="number">
+              {index + 1}
+            </span>
+            <span>
+              {line
+                .split(/("(?:[^"\\]|\\.)*":?|\b(?:\d+|true|false|null)\b)/g)
+                .map((part, i) =>
+                  i % 2 === 0 ? (
+                    part
+                  ) : (
+                    <span
+                      key={i}
+                      className={
+                        part.endsWith(":")
+                          ? "key"
+                          : part.startsWith('"')
+                            ? "string"
+                            : "scalar"
+                      }
+                    >
+                      {part}
+                    </span>
+                  ),
+                )}
+            </span>
+          </span>
+        ))}
+      </code>
+    </pre>
+  );
+}
+
+function Inspector({ step }: { step: Step }) {
+  const [feedback, setFeedback] = useState("");
+  async function copy() {
+    try {
+      await navigator.clipboard.writeText(JSON.stringify(step.body, null, 2));
+      setFeedback("Copied");
+    } catch {
+      setFeedback("Select text to copy");
+    }
+  }
+  return (
+    <section className="inspector" aria-label="Inspector">
+      <header>
+        <h2>{step.kind} body</h2>
+        <span className="format">JSON</span>
+        <button className="copy" aria-label="Copy JSON" onClick={copy}>
+          <span role="status">{feedback}</span>
+          {feedback === "Copied" ? <Check /> : <Copy />}
+        </button>
+      </header>
+      <Json body={step.body} />
+      {Object.keys(step.headers).length > 0 && (
+        <dl>
+          {Object.entries(step.headers).map(([key, value]) => (
+            <div key={key}>
+              <dt>{key}</dt>
+              <dd>{value}</dd>
+            </div>
+          ))}
+        </dl>
+      )}
+    </section>
+  );
+}
+
+function Trace({ result }: { result: Result }) {
+  const [index, setIndex] = useState(result.focus);
+  return (
+    <div className="trace card">
+      <section aria-label="Timeline" className="timeline">
+        <header>
+          <Activity />
+          <h2>Timeline</h2>
+        </header>
+        <ol>
+          {result.steps.map((step, i) => {
+            const Icon = i === 0 ? ArrowUpRight : ArrowDownLeft;
+            return (
+              <li key={i}>
+                <button aria-pressed={index === i} onClick={() => setIndex(i)}>
+                  <span className={"node " + (step.failed ? "bad" : "")}>
+                    <Icon />
+                  </span>
+                  <span className="step">
+                    {step.name}
+                    <small className={step.failed ? "negative" : ""}>
+                      {step.detail}
+                    </small>
+                  </span>
+                  <span className="at">{step.at} ms</span>
+                </button>
+              </li>
+            );
+          })}
+        </ol>
+      </section>
+      <Inspector key={index} step={result.steps[index]} />
+    </div>
+  );
+}
+
+function Checks({ result, baseline }: { result: Result; baseline?: Result }) {
+  return (
+    <section className="checks card" aria-label="Checks">
+      <header>
+        <ListChecks />
+        <h2>Checks</h2>
+        <span className="muted">
+          {result.checks.filter((c) => c.passed).length} of{" "}
+          {result.checks.length} passed
+        </span>
+      </header>
+      <table>
+        <thead>
+          <tr>
+            <th>Check</th>
+            <th>{baseline ? "Healthy baseline" : "Expected"}</th>
+            <th>{baseline ? "Selected run" : "Actual"}</th>
+          </tr>
+        </thead>
+        <tbody>
+          {result.checks.map((check) => {
+            const Icon = check.passed ? CircleCheck : CircleX;
+            const reference = baseline?.checks.find(
+              (c) => c.name === check.name,
+            );
+            return (
+              <tr key={check.name}>
+                <th scope="row">
+                  <div>
+                    <Icon
+                      className={check.passed ? "positive" : "negative"}
+                      aria-hidden="true"
+                    />
+                    <span className="sr">
+                      {check.passed ? "Passed" : "Failed"}{" "}
+                    </span>
+                    {check.name}
+                  </div>
+                </th>
+                <td>{reference?.actual ?? check.expected}</td>
+                <td className={check.passed ? "" : "negative"}>
+                  {check.actual}
+                </td>
+              </tr>
+            );
+          })}
+        </tbody>
+      </table>
+    </section>
+  );
+}
+
+function Comparison({ report }: { report: Report }) {
+  return (
+    <Modal
+      title="Baseline comparison"
+      button={
+        <>
+          <Columns2 />
+          Compare baseline
+        </>
+      }
+    >
+      <p>
+        Both runs use the same input. Compare the healthy response with{" "}
+        {report.name.toLowerCase()}.
+      </p>
+      <Checks result={report.result} baseline={report.baseline} />
+      <div className="responses">
+        {[report.baseline, report.result].map((result, i) => (
+          <div key={i}>
+            <h3>{i === 0 ? "Healthy baseline" : report.name}</h3>
+            <Inspector step={result.steps[result.focus]} />
+          </div>
+        ))}
+      </div>
+    </Modal>
+  );
+}
+
+export default function ReportView({ report }: { report: Report }) {
+  const { result } = report;
+  const Icon = result.passed ? CircleCheck : CircleX;
+  return (
+    <>
+      <div className="summary">
+        <div role="status" className="summary-status">
+          <strong className={result.passed ? "pass" : "fail"}>
+            <Icon />
+            {result.passed ? "Passed" : "Failed"}
+          </strong>
+          <span>{report.id ? "Run #" + report.id : "Sample run"}</span>
+          <span>
+            <Clock3 />
+            {result.duration} ms simulated
+          </span>
+        </div>
+        <Comparison report={report} />
+      </div>
+      <section className={"verdict " + (result.passed ? "pass" : "fail")}>
+        <Icon />
+        <div>
+          <h2>{result.title}</h2>
+          <p>{result.diagnosis}</p>
+        </div>
+      </section>
+      <Trace result={result} />
+      <Checks result={result} />
+    </>
+  );
+}

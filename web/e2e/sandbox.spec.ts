@@ -1,0 +1,80 @@
+import { test, expect } from "@playwright/test";
+import AxeBuilder from "@axe-core/playwright";
+
+test("healthy and rate-limited writes from the sandbox", async ({ page }) => {
+  const external: string[] = [];
+  page.on("request", (request) => {
+    if (new URL(request.url()).hostname !== "127.0.0.1")
+      external.push(request.url());
+  });
+  await page.goto("/");
+  const button = (name: string | RegExp) => page.getByRole("button", { name });
+  await expect(page.getByText("Sample run")).toBeVisible();
+  await button("Healthy sync").click();
+  await button("Run scenario").press("Enter");
+  await expect(page.getByText("Contact created")).toBeVisible();
+  await expect(
+    page.getByRole("region", { name: "Checks" }).getByText("2 of 2 passed"),
+  ).toBeVisible();
+  await button("Rate limited").click();
+  await button("Run scenario").click();
+  await expect(page.getByText(/^Run #/)).toBeVisible();
+  await expect(
+    page.getByRole("row", { name: /Failed HTTP status/ }),
+  ).toContainText("429 Too Many Requests");
+  await expect(page.locator("dd").last()).toHaveText("30");
+  await button(/Request sent/).press("Enter");
+  await expect(
+    page.getByRole("region", { name: "Inspector" }).locator("pre"),
+  ).toContainText("avery@example.test");
+  await button(/Response received/).click();
+  await expect(
+    page.getByRole("region", { name: "Inspector" }).locator("pre"),
+  ).toContainText("rate_limit_exceeded");
+  await button("Compare baseline").press("Enter");
+  const dialog = page.getByRole("dialog");
+  await expect(dialog.getByRole("row", { name: /HTTP status/ })).toContainText(
+    "201 Created",
+  );
+  await expect(dialog.locator("pre").first()).toContainText("ct_0142");
+  await page.keyboard.press("Escape");
+  await expect(button("Compare baseline")).toBeFocused();
+  expect(external).toEqual([]);
+});
+
+for (const width of [1440, 390, 320]) {
+  test("layout and accessibility at " + width, async ({ page }) => {
+    await page.setViewportSize({ width, height: 950 });
+    await page.goto("/");
+    await expect(page.getByText("Sample run")).toBeVisible();
+    await page.evaluate(() => document.fonts.ready);
+    if (process.env.CAPTURE)
+      await page.screenshot({
+        path: "/tmp/bench-" + width + ".png",
+        fullPage: true,
+      });
+    const fits = () =>
+      page.evaluate(
+        () => document.documentElement.scrollWidth <= window.innerWidth,
+      );
+    expect(await fits()).toBe(true);
+    const audit = await new AxeBuilder({ page })
+      .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"])
+      .analyze();
+    expect(
+      audit.violations.map((v) => [v.id, v.nodes.map((n) => n.target)]),
+    ).toEqual([]);
+    await page.getByRole("button", { name: "Compare baseline" }).click();
+    expect(
+      await page
+        .getByRole("dialog")
+        .evaluate((el) => el.scrollWidth <= el.clientWidth),
+    ).toBe(true);
+    await page.keyboard.press("Escape");
+    if (width < 740) {
+      await page.getByRole("combobox").selectOption("healthy");
+      await page.getByRole("button", { name: "Run scenario" }).click();
+      await expect(page.getByText("Contact created")).toBeVisible();
+    }
+  });
+}

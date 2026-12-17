@@ -1,0 +1,54 @@
+import sqlite3
+
+import pytest
+from fastapi.testclient import TestClient
+
+from app.main import create_app
+from app.runner import SCENARIOS, execute, snapshot
+
+
+@pytest.fixture
+def client(tmp_path):
+    return TestClient(create_app(tmp_path / "test.db"))
+
+
+def test_sample_is_not_saved(tmp_path, client):
+    catalog = client.get("/api/scenarios").json()
+    assert [s["id"] for s in catalog["scenarios"]] == list(SCENARIOS)
+    assert catalog["sample"] == execute(snapshot("rate-limit"))
+    with sqlite3.connect(tmp_path / "test.db") as db:
+        assert db.execute("SELECT count(*) FROM runs").fetchone() == (0,)
+
+
+@pytest.mark.parametrize(
+    "scenario, status, duration, failures",
+    [
+        ("healthy", "201 Created", 126, []),
+        ("rate-limit", "429 Too Many Requests", 84, ["HTTP status"]),
+    ],
+)
+def test_contract(client, scenario, status, duration, failures):
+    response = client.post("/api/runs", json={"scenario": scenario})
+    assert response.status_code == 201
+    run = response.json()
+    result = run["result"]
+    assert result == execute(snapshot(scenario))["result"]
+    assert result["passed"] is (not failures)
+    assert result["duration"] == duration
+    assert [c["name"] for c in result["checks"] if not c["passed"]] == failures
+    assert result["steps"][1]["detail"] == status
+    assert run["baseline"]["passed"]
+    assert run["baseline"]["steps"][0] == result["steps"][0]
+    assert run["baseline"]["steps"][1]["detail"] == "201 Created"
+    if scenario == "rate-limit":
+        assert result["steps"][1]["headers"]["Retry-After"] == "30"
+
+
+def test_selection_only(client):
+    assert client.post("/api/runs", json={"scenario": "missing"}).status_code == 404
+    assert (
+        client.post(
+            "/api/runs", json={"scenario": "healthy", "url": "unused"}
+        ).status_code
+        == 422
+    )
