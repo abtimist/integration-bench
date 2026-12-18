@@ -15,7 +15,7 @@ import (
 const (
 	maxInput  = 32 << 10
 	maxOutput = 128 << 10
-	usage     = "usage: bench run <scenario-id> | check | catalog | replay < snapshot-or-evidence.json"
+	usage     = "usage: bench run <scenario-id> | check | catalog | replay < snapshot-or-evidence.json | verify < evidence.json"
 )
 
 func main() {
@@ -28,14 +28,13 @@ func main() {
 }
 
 func run(args []string, in io.Reader, out io.Writer) (int, error) {
-	if len(args) == 1 && args[0] == "replay" {
-		data, err := io.ReadAll(io.LimitReader(in, maxInput+1))
-		if err != nil || len(data) > maxInput {
-			return 2, errors.New("invalid snapshot size")
-		}
-		spec, err := replayInput(data)
+	if len(args) == 1 && (args[0] == "replay" || args[0] == "verify") {
+		spec, saved, err := readReplay(in)
 		if err != nil {
 			return 2, err
+		}
+		if args[0] == "verify" {
+			return verifyEvidence(spec, saved, out)
 		}
 		return report(spec, out)
 	}
@@ -60,30 +59,38 @@ func run(args []string, in io.Reader, out io.Writer) (int, error) {
 	}
 }
 
-// Recompute from the original inputs only. The saved report is for inspection.
-func replayInput(data []byte) (engine.Snapshot, error) {
+// Both commands execute the original input. Only verify compares the saved report.
+func readReplay(in io.Reader) (engine.Snapshot, map[string]any, error) {
 	var spec engine.Snapshot
+	var saved map[string]any
+	data, err := io.ReadAll(io.LimitReader(in, maxInput+1))
+	if err != nil || len(data) > maxInput {
+		return spec, nil, errors.New("cannot read input or file exceeds 32 KiB")
+	}
 	var fields map[string]json.RawMessage
 	if err := json.Unmarshal(data, &fields); err != nil {
-		return spec, errors.New("expected one snapshot or evidence file")
+		return spec, nil, errors.New("expected one JSON snapshot or exported run")
 	}
-	if _, ok := fields["evidence_version"]; ok {
-		var evidence struct {
-			Version  int                        `json:"evidence_version"`
-			Snapshot json.RawMessage            `json:"snapshot"`
-			Report   map[string]json.RawMessage `json:"report"`
+	if version, ok := fields["evidence_version"]; ok {
+		var v int
+		if err := json.Unmarshal(version, &v); err != nil {
+			return spec, nil, errors.New("expected integer evidence_version 1")
 		}
-		if err := json.Unmarshal(data, &evidence); err != nil || len(fields) != 3 || evidence.Version != 1 || len(evidence.Report) == 0 {
-			return spec, errors.New("invalid or unsupported evidence file")
+		if v != 1 {
+			return spec, nil, fmt.Errorf("unsupported evidence_version %d (expected 1)", v)
 		}
-		data = evidence.Snapshot
+		if len(fields) != 3 || fields["snapshot"] == nil ||
+			json.Unmarshal(fields["report"], &saved) != nil || len(saved) == 0 {
+			return spec, nil, errors.New("expected an exported run with report and snapshot")
+		}
+		data = fields["snapshot"]
 	}
 	dec := json.NewDecoder(bytes.NewReader(data))
 	dec.DisallowUnknownFields()
 	if err := dec.Decode(&spec); err != nil {
-		return spec, errors.New("expected one v1 snapshot")
+		return spec, nil, errors.New("expected one v1 snapshot")
 	}
-	return spec, nil
+	return spec, saved, nil
 }
 
 func report(s engine.Snapshot, out io.Writer) (int, error) {

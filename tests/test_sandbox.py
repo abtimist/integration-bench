@@ -235,6 +235,19 @@ def test_export_replays_archived_inputs(client, monkeypatch, scenario):
         subprocess.check_output([BINARY, "replay"], input=export.content, timeout=3)
     )
     assert cli == LEGACY[scenario]["report"]
+    verified = json.loads(
+        subprocess.check_output([BINARY, "verify"], input=export.content, timeout=3)
+    )
+    assert verified == {
+        "scenario": scenario,
+        "group": original["group"],
+        "path": original["path"],
+        "matched": True,
+        "workflow_passed": original["result"]["passed"],
+        "baseline_passed": True,
+        "checks": original["result"]["checks"],
+    }
+    assert client.get("/api/runs/1/evidence").content == export.content
     assert len(client.get("/api/runs").json()["items"]) == 1
 
 

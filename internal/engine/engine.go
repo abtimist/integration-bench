@@ -78,8 +78,11 @@ const (
 )
 
 func (s Snapshot) validate() error {
-	if s.Version != 1 || s.Deadline < 1 || s.Deadline > maxOffset || s.Request.Method != "POST" {
-		return errors.New("unsupported snapshot version, deadline or method")
+	if s.Version != 1 {
+		return fmt.Errorf("unsupported snapshot version %d (expected 1)", s.Version)
+	}
+	if s.Deadline < 1 || s.Deadline > maxOffset || s.Request.Method != "POST" {
+		return errors.New("invalid snapshot deadline or method")
 	}
 	switch s.Scenario.ID {
 	case "healthy", "rate-limit", "timeout", "invalid-schema", "expired-auth":

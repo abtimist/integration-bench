@@ -28,7 +28,7 @@ In the first JSON report find `result.checks`. The time check passes. The server
 
 ### Take the failure with you
 
-Choose **Export run** on that saved report. Run `./bin/bench replay < bench-run-1.json` with the downloaded filename. Compare the new `result.checks` with `report.result.checks` in the file. Both should show the 201 versus 429 difference. See the [first-run audit](first-run-audit.md) for the lab steps behind this feature.
+Choose **Export run** on that saved report. Run `./bin/bench verify < bench-run-1.json` with the downloaded filename. Expect `matched: true` and `workflow_passed: false` when the original 201 versus 429 failure repeats. To inspect the full recomputed timeline, use `./bin/bench replay < bench-run-1.json`. See the [first-run audit](first-run-audit.md) for the lab steps behind this feature.
 
 ## Pick a test
 
@@ -37,7 +37,7 @@ Choose **Export run** on that saved report. Run `./bin/bench replay < bench-run-
 | A deadline or duplicate handling | [TestTimeBoundaries and TestReceiverKeysByID](../internal/engine/engine_test.go) |
 | The CI pass criteria | [TestUnexpectedSuccessAndDifferentFailureFailCI](../cmd/bench/main_test.go) and the independent [expectations](../cmd/bench/check.go) |
 | API or CLI output | [test_cli_and_browser_api_have_identical_reports](../tests/test_worker.py) |
-| Exported evidence | [test_export_replays_archived_inputs](../tests/test_sandbox.py) and [TestEvidenceRecomputesVerdict](../cmd/bench/main_test.go) |
+| Exported evidence | [test_export_replays_archived_inputs](../tests/test_sandbox.py) and [TestVerifyRecordedFailure](../cmd/bench/evidence_test.go) |
 | Replay behavior | [test_v1_history_before_go_migration](../tests/test_sandbox.py) |
 | The timeline or a keyboard action | [Chromium sandbox tests](../web/e2e/sandbox.spec.ts) |
 

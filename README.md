@@ -56,13 +56,26 @@ For a stricter comparison of every field in the original snapshots and reports, 
 
 Choose **Run scenario** or open a saved report from **Run history**, then choose **Export run**. The sample has no saved input. In the downloaded JSON, read `report.result.checks` for the expected and actual values, `report.baseline` for the passing trace and `snapshot` for the exact input. **Copy JSON** still copies just the selected body.
 
-Give a teammate the file. With the current CLI they can reproduce it without your SQLite database. Substitute the download path for the example filename.
+Give a teammate the file. With Go 1.24 or newer they can verify it offline from a checkout, without FastAPI or the original database. Substitute the download path for the example filename.
 
 ```sh
-./bin/bench replay < bench-run-1.json > reproduced.json
+go build -o bin/bench ./cmd/bench
+./bin/bench verify < bench-run-1.json
 ```
 
-With Compose running, use `docker compose exec -T bench /srv/bin/bench replay < bench-run-1.json`. Go computes a new report from the snapshot, ignoring the recorded verdict. Compare the new `result` and `baseline` with those under `report` in the export. Replay writes no history and exits 0 for any completed simulation. The saved run ID, time and parent belong to the original database. Both replay formats have a 32 KiB limit.
+With Compose running, use `docker compose exec -T bench /srv/bin/bench verify < bench-run-1.json`.
+
+**Read the two verdicts separately.** For the original rate-limit export, `workflow_passed: false` means the CRM returned 429 instead of 201. The same failure reproduced, so `matched: true` and exit 0 are correct. The output includes the scenario, operation, workflow checks and baseline verdict.
+
+| Command | What the exit code tells you |
+| --- | --- |
+| `bench verify < bench-run-1.json` | 0 if the recorded report matches a fresh replay, 1 if it differs, 2 for input or execution errors |
+| `bench replay < bench-run-1.json > reproduced.json` | 0 if the simulation completed, 2 on error. Prints the full fresh report and also accepts a bare v1 snapshot |
+| `bench check` | Tests the seven fixtures built into this binary independently of any export |
+
+`verify` compares every v1 report field, including the passing trace, timeline, checks and diagnostic text. It ignores JSON key order and local history metadata (`id`, `created`, `parent`). A mismatch includes the recorded and replayed values under `differences`, for example `"result.duration": {"recorded": 84, "replayed": 85}`. This checks reproducibility. It cannot establish who created the file or whether someone edited both halves consistently.
+
+Both `verify` and `replay` use the saved snapshot, accept at most 32 KiB on stdin and leave history unchanged.
 
 ## A two-minute interview demo
 
