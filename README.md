@@ -2,9 +2,9 @@
 
 Reproduce a CRM sync failure, inspect the exact request and response, then compare the failed check with a passing run. Seven synthetic scenarios run entirely on one machine. One Go engine powers the browser and the standalone CLI. No account, API key or live provider is required.
 
-![Integration Bench showing a 429, its retry header, the request timeline and the expected 201](docs/sandbox.png)
+![Rate-limited write in the light console with the failed 201 versus 429 check above the timeline and retry header](docs/sandbox.png)
 
-[Follow one run through the code](docs/first-run.md) · [Compare two traces](docs/comparison.png) · [Inspect a webhook](docs/webhook.png) · [Phone layout](docs/mobile.png)
+[Follow one run through the code](docs/first-run.md) · [Compare two traces](docs/comparison.png) · [Inspect a webhook](docs/webhook.png) · [Dark console](docs/dark.png) · [Phone layout](#on-a-phone)
 
 ## Run locally
 
@@ -17,6 +17,8 @@ docker compose up --build -d --wait
 ```
 
 Open [the sandbox](http://127.0.0.1:8000). The initial **Sample run** shows a failure without creating history. **Run scenario** saves your first trace. Use **Demo guide** in the header for a walkthrough.
+
+**Workflow failed** means the contact write missed its contract. The rate-limit fixture deliberately returns 429. If it behaves as expected, the CLI regression check passes. An unexpected 201 would signal drift. The console displays workflow results and leaves fixture verification to the CLI.
 
 Compose binds only to the loopback interface. One non-root container serves the browser assets and API on port 8000. The named volume `bench-data` holds `/data/bench.sqlite3`. Stop with `docker compose down` and start with `docker compose up -d --wait` to reuse history. Keep the same Compose project name to reuse the same volume.
 
@@ -81,11 +83,20 @@ Both `verify` and `replay` use the saved snapshot, accept at most 32 KiB on stdi
 
 1. Run **Rate limited**. Select **Request sent** and **Response received**. The 84 ms response clears the timing check. HTTP status fails because the CRM returned 429. The retry header says to wait 30 seconds.
 2. Choose **Compare baseline**. The identical contact produces 201 and a contact ID on the healthy path. Close with Escape. Run **Healthy sync** to see all three checks pass.
-3. Run **Invalid schema**. HTTP now succeeds, yet the ID is a number. Point to the failed field path in **Checks**.
+3. Run **Invalid schema**. HTTP now succeeds, yet the ID is a number. Point to the failed field path in **Workflow checks**.
 4. Run **Duplicate delivery** and select each receipt. The event ID repeats, the write count stays at one and both deliveries are acknowledged. **Delayed delivery** isolates a different issue. Processing succeeds after the delivery window.
 5. Reload, open **Run history**, select the original failure and choose **Rerun**. The original stays intact. The new run records its parent and uses the saved input, fault and baseline.
 
-On narrow screens the scenario list becomes a select menu. Use Tab to move between controls, Enter or Space to activate buttons, and Escape to close dialogs.
+### On a phone
+
+Choose a scenario from the menu. Failed checks appear first, above the timeline. Tap a timeline event to inspect its JSON below. **Run history** opens saved results and **Rerun** uses the saved input. The theme button in the header remembers your choice in this browser when local storage is available.
+
+<p>
+  <img src="docs/mobile.png" width="260" alt="Light phone view of run 1 with the 429 diagnosis, checks, timeline and JSON">
+  <img src="docs/mobile-dark.png" width="260" alt="The same saved rate-limit run in the dark phone view">
+</p>
+
+Use Tab to move between controls, Enter or Space to activate buttons and Escape to close dialogs. See the [320 px view](docs/phone320.png) and [console design and browser measurements](docs/console.md).
 
 ## What counts as a regression
 

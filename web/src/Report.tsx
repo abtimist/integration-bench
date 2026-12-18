@@ -10,6 +10,8 @@ import {
   Columns2,
   Copy,
   Download,
+  FlaskConical,
+  Layers,
   ListChecks,
   X,
 } from "lucide-react";
@@ -165,11 +167,15 @@ function Trace({ result }: { result: Result }) {
 }
 
 function Checks({ result, baseline }: { result: Result; baseline?: Result }) {
+  // Show the first difference above passing checks without changing the report.
+  const checks = [...result.checks].sort(
+    (a, b) => Number(a.passed) - Number(b.passed),
+  );
   return (
-    <section className="checks card" aria-label="Checks">
+    <section className="checks" aria-label="Checks">
       <header>
         <ListChecks />
-        <h2>Checks</h2>
+        <h2>Workflow checks</h2>
         <span className="muted">
           {result.checks.filter((c) => c.passed).length} of{" "}
           {result.checks.length} passed
@@ -184,13 +190,13 @@ function Checks({ result, baseline }: { result: Result; baseline?: Result }) {
           </tr>
         </thead>
         <tbody>
-          {result.checks.map((check) => {
+          {checks.map((check) => {
             const Icon = check.passed ? CircleCheck : CircleX;
             const reference = baseline?.checks.find(
               (c) => c.name === check.name,
             );
             return (
-              <tr key={check.name}>
+              <tr key={check.name} className={check.passed ? "" : "mismatch"}>
                 <th scope="row">
                   <div>
                     <Icon
@@ -228,8 +234,7 @@ function Comparison({ report }: { report: Report }) {
       }
     >
       <p>
-        The same input is run against the healthy fixture and the selected
-        scenario.
+        Compare the same input against a healthy baseline and the selected run.
       </p>
       <Checks result={report.result} baseline={report.baseline} />
       <div className="responses">
@@ -244,6 +249,35 @@ function Comparison({ report }: { report: Report }) {
   );
 }
 
+// Explain what the CLI tests without computing a second verdict in the UI.
+function FixtureNote({ report }: { report: Report }) {
+  const { result } = report;
+  const writes = result.checks.find((c) => c.name === "Contact writes");
+  if (writes) {
+    const deliveries = result.steps.filter(
+      (s) => s.kind === "Processing details",
+    ).length;
+    return (
+      <p className="fixture-note">
+        <Layers />
+        {deliveries} {deliveries === 1 ? "delivery" : "deliveries"} ·{" "}
+        {writes.actual}{" "}
+        {writes.actual === "1" ? "contact write" : "contact writes"}
+      </p>
+    );
+  }
+  if (report.scenario !== "rate-limit") return null;
+  return (
+    <p className="fixture-note">
+      <FlaskConical />
+      <span>
+        <code>bench check</code> expects 429 for this fixture. A 201 would
+        signal drift.
+      </span>
+    </p>
+  );
+}
+
 export default function ReportView({ report }: { report: Report }) {
   const { result } = report;
   const Icon = result.passed ? CircleCheck : CircleX;
@@ -253,7 +287,7 @@ export default function ReportView({ report }: { report: Report }) {
         <div className="summary-status">
           <strong className={result.passed ? "pass" : "fail"}>
             <Icon />
-            {result.passed ? "Passed" : "Failed"}
+            {result.passed ? "Workflow passed" : "Workflow failed"}
           </strong>
           <span>
             {report.id ? "Run #" + report.id : "Sample run"}
@@ -279,15 +313,18 @@ export default function ReportView({ report }: { report: Report }) {
           <Comparison report={report} />
         </div>
       </div>
-      <section className={"verdict " + (result.passed ? "pass" : "fail")}>
-        <Icon />
-        <div>
-          <h2>{result.title}</h2>
-          <p>{result.diagnosis}</p>
-        </div>
-      </section>
+      <div className="assessment">
+        <section className={"verdict " + (result.passed ? "pass" : "fail")}>
+          <Icon />
+          <div>
+            <h2>{result.title}</h2>
+            <p>{result.diagnosis}</p>
+          </div>
+        </section>
+        <Checks result={result} />
+        <FixtureNote report={report} />
+      </div>
       <Trace result={result} />
-      <Checks result={result} />
     </>
   );
 }

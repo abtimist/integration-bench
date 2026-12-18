@@ -2,6 +2,9 @@ import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import {
   BookOpen,
+  Moon,
+  Sun,
+  ChevronRight,
   CheckCircle2,
   ChevronDown,
   FlaskConical,
@@ -49,7 +52,7 @@ function Scenarios({
 }) {
   return (
     <aside>
-      <div className="scenario-list card">
+      <div className="scenario-list">
         <header>
           <h2>Scenarios</h2>
           <span className="count">{scenarios.length}</span>
@@ -70,6 +73,7 @@ function Scenarios({
                   >
                     <Icon />
                     {s.name}
+                    {selected === s.id && <ChevronRight aria-hidden="true" />}
                   </button>
                 );
               })}
@@ -93,9 +97,36 @@ function Scenarios({
       </label>
       <p className="note">
         <ShieldCheck />
-        Synthetic data only. All requests stay inside this sandbox.
+        Synthetic fixtures only. No requests leave the sandbox.
       </p>
     </aside>
+  );
+}
+
+function ThemeSwitch() {
+  const [dark, setDark] = useState(
+    () => document.documentElement.dataset.theme === "dark",
+  );
+  const label = dark ? "Light theme" : "Dark theme";
+  return (
+    <button
+      type="button"
+      className="theme-switch"
+      aria-label={label}
+      title={label}
+      onClick={() => {
+        const next = dark ? "light" : "dark";
+        document.documentElement.dataset.theme = next;
+        setDark(!dark);
+        try {
+          localStorage.setItem("bench-theme", next);
+        } catch {
+          // The switch still works for this page when storage is unavailable.
+        }
+      }}
+    >
+      {dark ? <Sun /> : <Moon />}
+    </button>
   );
 }
 
@@ -183,7 +214,7 @@ function Bench({ catalog }: { catalog: Catalog }) {
               button={
                 <>
                   <BookOpen />
-                  Demo guide
+                  <span className="guide-label">Demo guide</span>
                 </>
               }
               title="Explore the sandbox"
@@ -212,10 +243,17 @@ function Bench({ catalog }: { catalog: Catalog }) {
                 </li>
               </ol>
               <p>
+                <b>Workflow vs. fixture.</b> A 429 fails the contact write. The
+                CLI can still pass this fixture because it expects that failure.
+                Run <code>bench check</code> to check for drift in the built-in
+                scenarios.
+              </p>
+              <p>
                 All event times are simulated. No live provider or credentials
                 are involved.
               </p>
             </Modal>
+            <ThemeSwitch />
           </div>
         </div>
       </div>
@@ -243,16 +281,16 @@ function Bench({ catalog }: { catalog: Catalog }) {
           </span>
           <div className="workspace" aria-busy={busy}>
             <div className="hero">
-              <div>
-                <div className="route">
-                  <Workflow />
-                  {report?.group ?? scenario?.group}
-                  <span>/</span>
-                  <code>POST {report?.path ?? scenario?.path}</code>
-                </div>
-                <h1 ref={reportHeading} tabIndex={-1}>
-                  {report?.name ?? scenario?.name}
-                </h1>
+              <h1 ref={reportHeading} tabIndex={-1}>
+                {report?.name ?? scenario?.name}
+              </h1>
+              <div className="route">
+                <Workflow />
+                {report?.group ?? scenario?.group}
+                <span>/</span>
+                <code>
+                  <b>POST</b> {report?.path ?? scenario?.path}
+                </code>
               </div>
               <button className="primary" aria-disabled={busy} onClick={run}>
                 {report?.id ? <RotateCcw /> : <Play fill="currentColor" />}

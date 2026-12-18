@@ -25,6 +25,8 @@ test("healthy and rate-limited writes from the sandbox", async ({ page }) => {
   await expect(
     page.getByRole("row", { name: /Failed HTTP status/ }),
   ).toContainText("429 Too Many Requests");
+  await expect(page.getByText("Workflow failed")).toBeVisible();
+  await expect(page.getByText(/expects 429 for this fixture/)).toBeVisible();
   await expect(page.locator("dd").last()).toHaveText("30");
   await button(/Request sent/).press("Enter");
   await expect(
@@ -147,6 +149,8 @@ test("Duplicate delivery is acknowledged and applied once", async ({
     page.getByRole("row", { name: /Passed Contact writes/ }),
   ).toBeVisible();
   const trace = page.getByRole("region", { name: "Inspector" });
+  await expect(page.getByText("Workflow passed")).toBeVisible();
+  await expect(page.getByText("2 deliveries · 1 contact write")).toBeVisible();
   await expect(trace).toContainText("duplicate_ignored");
   await button(/Delivery 1/).click();
   await expect(trace).toContainText("applied");
@@ -171,6 +175,7 @@ test("Delayed delivery misses the timing target but still writes once", async ({
   await expect(
     page.getByRole("row", { name: /Passed Contact writes/ }),
   ).toBeVisible();
+  await expect(page.getByText("1 delivery · 1 contact write")).toBeVisible();
   await expect(
     page.locator(".verdict").getByText(/1300 ms late/),
   ).toBeVisible();
@@ -361,6 +366,8 @@ test("Keyboard focus follows a saved run at 320, including a pending read", asyn
   await key("Escape");
   await focused(button("Demo guide"));
   await key("Tab");
+  await focused(button("Dark theme"));
+  await key("Tab");
   await focused(page.getByRole("combobox"));
   await key("Tab");
   await focused(button("Run scenario"));
@@ -378,12 +385,14 @@ test("Keyboard focus follows a saved run at 320, including a pending read", asyn
   await key("Shift+Tab");
   await key("Shift+Tab");
   await key("Shift+Tab");
+  await key("Shift+Tab");
   await focused(button("Run history"));
   await key("Enter");
   const entry = button(/^#\d+\b.*Rate limited/).nth(reruns);
   await expect(entry).toBeVisible();
   await expect(entry).not.toBeInViewport();
   await key("Tab"); // Demo guide
+  await key("Tab"); // Theme switch
   for (let i = 0; i <= reruns; i++) {
     await key("Tab");
     // Keep the whole outline (3px plus a 2px offset) inside the viewport.
@@ -432,4 +441,92 @@ test("Keyboard focus follows a saved run at 320, including a pending read", asyn
   await focused(button("Close"));
   await key("Enter");
   await focused(button("Compare baseline"));
+});
+
+for (const [width, height] of [
+  [320, 568],
+  [390, 844],
+  [1440, 900],
+]) {
+  test(
+    "Dark theme, reduced motion and keyboard controls at " + width,
+    async ({ page }) => {
+      await page.setViewportSize({ width, height });
+      await page.emulateMedia({ colorScheme: "dark", reducedMotion: "reduce" });
+      const button = (name: string | RegExp) =>
+        page.getByRole("button", { name });
+      await page.goto("/");
+      await expect(button("Light theme")).toBeVisible();
+      await button("Run scenario").press("Enter");
+      await expect(button(/^Rerun #/)).toBeFocused();
+      await page.evaluate(() => document.fonts.ready);
+      await expect(page.locator(".verdict")).toBeInViewport({ ratio: 1 });
+      await expect(
+        page.getByRole("row", { name: /Failed HTTP status/ }),
+      ).toBeInViewport({ ratio: 1 });
+
+      const checkView = async () => {
+        expect(
+          await page.evaluate(
+            () => document.documentElement.scrollWidth <= innerWidth,
+          ),
+        ).toBe(true);
+        expect(await page.evaluate(() => document.getAnimations().length)).toBe(
+          0,
+        );
+        const audit = await new AxeBuilder({ page })
+          .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"])
+          .analyze();
+        expect(
+          audit.violations.map((v) => [v.id, v.nodes.map((n) => n.target)]),
+        ).toEqual([]);
+      };
+      await checkView();
+      await button("Compare baseline").press("Enter");
+      await expect(button("Close")).toBeFocused();
+      await checkView();
+      await page.keyboard.press("Escape");
+      await expect(button("Compare baseline")).toBeFocused();
+      await button("Light theme").press("Enter");
+      await expect(button("Dark theme")).toBeFocused();
+      await expect(page.locator("html")).toHaveCSS("color-scheme", "light");
+      await page.reload();
+      await expect(button("Dark theme")).toBeVisible();
+      await expect(page.locator("html")).toHaveCSS("color-scheme", "light");
+    },
+  );
+}
+
+test("Long synthetic values wrap in workflow checks, JSON, headers and comparison", async ({
+  page,
+}) => {
+  const value = "synthetic".repeat(32);
+  await page.route("**/api/scenarios", async (route) => {
+    const response = await route.fetch();
+    const catalog = await response.json();
+    const result = catalog.sample.result;
+    result.steps[result.focus].body.message = value;
+    result.steps[result.focus].headers["X-Example"] = value;
+    result.checks[1].actual = value;
+    await route.fulfill({ response, json: catalog });
+  });
+  await page.goto("/");
+  await expect(page.locator(".trace pre")).toContainText(value);
+  await page.evaluate(() => document.fonts.ready);
+  for (const width of [320, 390, 741, 941, 1440]) {
+    await page.setViewportSize({ width, height: 800 });
+    const fits = () =>
+      page
+        .locator("html, dialog[open], .checks, td, pre, dl")
+        .evaluateAll((nodes) =>
+          nodes.every((el) => el.scrollWidth <= el.clientWidth + 1),
+        );
+    expect(await fits()).toBe(true);
+    await page.getByRole("button", { name: "Compare baseline" }).click();
+    await expect(page.getByRole("dialog").locator("pre").last()).toContainText(
+      value,
+    );
+    expect(await fits()).toBe(true);
+    await page.keyboard.press("Escape");
+  }
 });
