@@ -1,5 +1,5 @@
 import { readFile } from "node:fs/promises";
-import { test, expect } from "@playwright/test";
+import { test, expect, type Locator } from "@playwright/test";
 import AxeBuilder from "@axe-core/playwright";
 
 test("healthy and rate-limited writes from the sandbox", async ({ page }) => {
@@ -325,3 +325,111 @@ for (const width of [1280, 320]) {
     },
   );
 }
+
+test("Keyboard focus follows a saved run at 320, including a pending read", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 320, height: 568 });
+  const button = (name: string | RegExp) => page.getByRole("button", { name });
+  const key = (name: string) => page.keyboard.press(name);
+  const focused = async (target: Locator) => {
+    await expect(target).toBeFocused();
+    await expect(target).toBeInViewport({ ratio: 1 });
+    await expect(target).toHaveCSS("outline-style", "solid");
+    expect(
+      await target.evaluate((el) => {
+        const rect = el.getBoundingClientRect();
+        const top = document.elementFromPoint(
+          rect.left + rect.width / 2,
+          rect.top + rect.height / 2,
+        );
+        return el.matches(":focus-visible") && el.contains(top);
+      }),
+    ).toBe(true);
+  };
+
+  await page.goto("/");
+  await expect(button("Run scenario")).toBeVisible();
+  await key("Tab");
+  await focused(button("Sandbox"));
+  await key("Tab");
+  await focused(button("Run history"));
+  await key("Tab");
+  await focused(button("Demo guide"));
+  await key("Enter");
+  await focused(button("Close"));
+  await key("Escape");
+  await focused(button("Demo guide"));
+  await key("Tab");
+  await focused(page.getByRole("combobox"));
+  await key("Tab");
+  await focused(button("Run scenario"));
+  await key("Enter");
+  await focused(button(/^Rerun #/));
+
+  // Put the original below the fold and reopen it using only the keyboard.
+  const reruns = 9;
+  for (let i = 0; i < reruns; i++) {
+    const response = page.waitForResponse((r) => r.url().endsWith("/rerun"));
+    await key("Enter");
+    const run = await (await response).json();
+    await expect(button("Rerun #" + run.id)).toBeFocused();
+  }
+  await key("Shift+Tab");
+  await key("Shift+Tab");
+  await key("Shift+Tab");
+  await focused(button("Run history"));
+  await key("Enter");
+  const entry = button(/^#\d+\b.*Rate limited/).nth(reruns);
+  await expect(entry).toBeVisible();
+  await expect(entry).not.toBeInViewport();
+  await key("Tab"); // Demo guide
+  for (let i = 0; i <= reruns; i++) {
+    await key("Tab");
+    // Keep the whole outline (3px plus a 2px offset) inside the viewport.
+    const space = await page.evaluate(() => {
+      const r = document.activeElement!.getBoundingClientRect();
+      return Math.min(r.top, window.innerHeight - r.bottom);
+    });
+    expect(space).toBeGreaterThanOrEqual(5);
+  }
+  await focused(entry);
+
+  // Hold the real local response until the in-flight focus checks finish.
+  let release!: () => void;
+  const pending = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  let reads = 0;
+  await page.route(/\/api\/runs\/\d+$/, async (route) => {
+    reads++;
+    const response = await route.fetch();
+    await pending;
+    await route.fulfill({ response });
+  });
+  try {
+    await key("Enter");
+    await expect(page.getByText("Loading…")).toBeVisible();
+    await focused(entry);
+    await key("Enter");
+    await focused(entry);
+  } finally {
+    release();
+  }
+  const heading = page.getByRole("heading", { name: "Rate limited" });
+  await focused(heading);
+  expect(reads).toBe(1);
+  await key("Tab");
+  await focused(button(/^Rerun #/));
+  await key("Enter");
+  await expect(page.getByText(/Rerun of #/)).toBeVisible();
+  await focused(button(/^Rerun #/));
+  await key("Tab");
+  await focused(page.getByRole("link", { name: "Export run" }));
+  await key("Tab");
+  await focused(button("Compare baseline"));
+  await key("Enter");
+  await focused(button("Close"));
+  await key("Enter");
+  await focused(button("Compare baseline"));
+});

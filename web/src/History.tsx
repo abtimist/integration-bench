@@ -37,6 +37,7 @@ export default function History({ onOpen }: { onOpen: (run: Report) => void }) {
     return () => active.current?.abort();
   }, []);
   async function open(id: number) {
+    if (busy) return;
     setBusy(true);
     try {
       active.current = new AbortController();
@@ -66,7 +67,7 @@ export default function History({ onOpen }: { onOpen: (run: Report) => void }) {
           const Icon = item.passed ? CircleCheck : CircleX;
           return (
             <button
-              disabled={busy}
+              aria-disabled={busy}
               className="entry"
               key={item.id}
               onClick={() => open(item.id)}

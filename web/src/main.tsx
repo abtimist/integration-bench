@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import {
   BookOpen,
@@ -106,13 +106,22 @@ function Bench({ catalog }: { catalog: Catalog }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(false);
   const scenario = catalog.scenarios.find((s) => s.id === selected);
+  const reportHeading = useRef<HTMLHeadingElement>(null);
+  const openingRun = useRef(false);
+  useLayoutEffect(() => {
+    // The next animation frame can still contain the old history heading.
+    if (history || !openingRun.current) return;
+    openingRun.current = false;
+    window.scrollTo(0, 0);
+    reportHeading.current?.focus();
+  }, [history]);
+
   function open(run: Report) {
+    openingRun.current = true;
     setHistory(false);
     setSelected(run.scenario);
     setReport(run);
     setError(false);
-    window.scrollTo(0, 0);
-    requestAnimationFrame(() => document.querySelector("h1")?.focus());
   }
   function choose(id: string) {
     if (id === selected) return;
@@ -241,7 +250,9 @@ function Bench({ catalog }: { catalog: Catalog }) {
                   <span>/</span>
                   <code>POST {report?.path ?? scenario?.path}</code>
                 </div>
-                <h1 tabIndex={-1}>{report?.name ?? scenario?.name}</h1>
+                <h1 ref={reportHeading} tabIndex={-1}>
+                  {report?.name ?? scenario?.name}
+                </h1>
               </div>
               <button className="primary" aria-disabled={busy} onClick={run}>
                 {report?.id ? <RotateCcw /> : <Play fill="currentColor" />}

@@ -869,9 +869,6 @@ nav button:hover {
 .summary-status {
   flex-wrap: wrap;
 }
-h1:focus {
-  outline: none;
-}
 .history {
   display: block;
   max-width: 1050px;
@@ -886,6 +883,7 @@ h1:focus {
   padding: 18px;
 }
 .entry {
+  scroll-margin-block: 8px;
   display: grid;
   grid-template-columns: 64px 1fr 1.4fr 1.5fr 20px;
   text-align: left;
@@ -987,6 +985,7 @@ h1:focus {
   border-bottom-left-radius: 0;
   border-bottom-right-radius: 0;
 }
+.entry[aria-disabled="true"],
 .primary[aria-disabled="true"] {
   cursor: wait;
   opacity: 0.75;

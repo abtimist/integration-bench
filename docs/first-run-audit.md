@@ -56,3 +56,36 @@ The original download retained its SHA-256 digest throughout. Reopening run 1 af
 [Postman collection reports](https://learning.postman.com/docs/postman-cli/postman-cli-reporters) include responses, timings and test counts. [Bruno reports](https://docs.usebruno.com/bru-cli/run/reports) support JSON, JUnit and HTML. Bruno documents using collection paths for stable JUnit test identities in v4.
 
 Two individual Bruno requests helped frame this audit. [Issue 6219](https://github.com/usebruno/bruno/issues/6219) describes difficulty distinguishing same-named requests without folder context. Here the verification output carries the scenario ID, workflow group and operation path. [Issue 9118](https://github.com/usebruno/bruno/issues/9118) asks to inspect an exact CLI execution in Desktop without sending the request again. This exercise covers the reverse direction. The browser export preserves the original report and the CLI separately computes a new one. These are historical user reports and a documentation review. Neither product was evaluated for current behavior.
+
+## Keyboard focus when opening a saved run
+
+At [ee5845a](https://github.com/abtimist/integration-bench/commit/ee5845add92935388d17e04501c41f98680f2c35), the original 320-pixel history test passed 12 isolated repeats. A keyboard-only trace in Chromium 156 reproduced the intermittent failure with CPU throttling set to 5×. In 9 of 60 opens the animation frame tried to focus **Run history** while React was still preparing **Rate limited**. Focus ended up on the document body. This happened with both normal responses (6 of 50) and responses held for 280 ms (3 of 10). The report heading also had its outline explicitly suppressed when it did receive focus.
+
+The [report screen](../web/src/main.tsx) now focuses its own heading when React commits the view. While a saved run loads, the [history row](../web/src/History.tsx) keeps focus and ignores repeat activation. A scroll margin leaves room for its outline. The Go engine and exported file format are unchanged.
+
+After the change, all 60 throttled opens and 70 unthrottled opens at 320 pixels focused the visible report heading with a solid 3-pixel outline. The viewports were 568 and 900 pixels tall. All 20 delayed reads kept the selected row focused while loading. In 26 comparison dialog cycles, focus moved to **Close** and returned to **Compare baseline**. An additional check opened the tenth row after scrolling, then simulated a failed local read. The row retained focus on error and Enter successfully retried it.
+
+### Reproduce the keyboard checks
+
+With the development dependencies and CLI built, run these commands from the checkout.
+
+```sh
+cd web
+npm run build
+npx playwright test -g 'Keyboard focus follows|Open and rerun a previous scenario at 320' --workers=1 --repeat-each=8
+```
+
+The [keyboard test](../web/e2e/sandbox.spec.ts) uses Tab, Shift+Tab, Enter and Escape at 320 × 568. It holds a real local read until the pending state has been checked. It tests the outline, viewport bounds and whether the focused element is reachable at its center. The original history test also runs at 320 × 900.
+
+| Action | Expected focus |
+| --- | --- |
+| Open the guide and press Escape | Close, then Demo guide |
+| Tab down ten history rows and press Enter twice during a pending read | Selected row with a visible outline, one read |
+| Finish opening the saved run | Rate limited heading at the top of the report |
+| Tab and rerun | Rerun button, still focused when the ID changes |
+| Tab twice and compare | Export run, Compare baseline, then Close |
+| Activate Close | Compare baseline |
+
+[W3C Focus Visible](https://www.w3.org/WAI/WCAG22/Understanding/focus-visible.html) calls for a persistent visible focus indicator. [Focus Not Obscured (Minimum)](https://www.w3.org/WAI/WCAG22/Understanding/focus-not-obscured-minimum.html) requires that author content leave at least part of the focused control visible. Checking the full row outline here is a stricter local test. [W3C dialog guidance](https://www.w3.org/WAI/ARIA/apg/patterns/dialog-modal/) informed the trigger return checks.
+
+[Chakra UI issue 7965](https://github.com/chakra-ui/chakra-ui/issues/7965) and [Material UI issue 40624](https://github.com/mui/material-ui/issues/40624) describe keyboard focus loss when loading controls become disabled. These historical reports provided context. The measurements above come from local browser automation with synthetic runs. No human participants or screen readers were involved.
