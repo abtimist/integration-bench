@@ -3,6 +3,7 @@ package main
 import (
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"reflect"
 
@@ -65,7 +66,7 @@ func validateRecorded(saved map[string]any) error {
 	return nil
 }
 
-func verifyEvidence(spec engine.Snapshot, saved map[string]any, out io.Writer) (int, error) {
+func verifyEvidence(spec engine.Snapshot, saved map[string]any, out, stderr io.Writer) (int, error) {
 	if err := validateRecorded(saved); err != nil {
 		return 2, err
 	}
@@ -103,6 +104,7 @@ func verifyEvidence(spec engine.Snapshot, saved map[string]any, out io.Writer) (
 		return 2, err
 	}
 	if !result.Matched {
+		fmt.Fprintln(stderr, result.mismatch())
 		return 1, nil
 	}
 	return 0, nil

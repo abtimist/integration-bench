@@ -19,7 +19,7 @@ const (
 )
 
 func main() {
-	code, err := run(os.Args[1:], os.Stdin, os.Stdout)
+	code, err := run(os.Args[1:], os.Stdin, os.Stdout, os.Stderr)
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "bench:", err)
 		os.Exit(2)
@@ -27,14 +27,14 @@ func main() {
 	os.Exit(code)
 }
 
-func run(args []string, in io.Reader, out io.Writer) (int, error) {
+func run(args []string, in io.Reader, out, stderr io.Writer) (int, error) {
 	if len(args) == 1 && (args[0] == "replay" || args[0] == "verify") {
 		spec, saved, err := readReplay(in)
 		if err != nil {
 			return 2, err
 		}
 		if args[0] == "verify" {
-			return verifyEvidence(spec, saved, out)
+			return verifyEvidence(spec, saved, out, stderr)
 		}
 		return report(spec, out)
 	}

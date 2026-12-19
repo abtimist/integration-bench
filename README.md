@@ -77,6 +77,16 @@ With Compose running, use `docker compose exec -T bench /srv/bin/bench verify < 
 
 `verify` compares every v1 report field, including the passing trace, timeline, checks and diagnostic text. It ignores JSON key order and local history metadata (`id`, `created`, `parent`). A mismatch includes the recorded and replayed values under `differences`, for example `"result.duration": {"recorded": 84, "replayed": 85}`. This checks reproducibility. It cannot establish who created the file or whether someone edited both halves consistently.
 
+For a short terminal diagnostic, run `./bin/bench verify < bench-run-1.json > verification.json`. The file gets the full JSON from stdout. A match leaves stderr empty. On exit 1, stderr names one difference, prioritizing a changed failing check over incidental timing changes. For example, a replay that unexpectedly creates the contact prints the following.
+
+```text
+bench: replay mismatch for rate-limit
+  result.checks[1].actual (HTTP status)
+  recorded "429 Too Many Requests", replayed "201 Created"
+```
+
+Follow the zero-based field path in the recorded and replayed values. Long text is abbreviated in the terminal. See `differences` in the JSON for all changes and complete values.
+
 Both `verify` and `replay` use the saved snapshot, accept at most 32 KiB on stdin and leave history unchanged.
 
 ## A two-minute interview demo

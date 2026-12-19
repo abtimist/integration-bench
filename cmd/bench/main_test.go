@@ -12,7 +12,7 @@ import (
 
 func TestExpectedWorkflowFailurePassesCI(t *testing.T) {
 	var buf bytes.Buffer
-	code, err := run([]string{"check"}, nil, &buf)
+	code, err := run([]string{"check"}, nil, &buf, io.Discard)
 	if code != 0 || err != nil {
 		t.Fatal(code, err)
 	}
@@ -70,10 +70,10 @@ func TestCLIReplayIsIdentical(t *testing.T) {
 			t.Fatal(err)
 		}
 		var direct, replay bytes.Buffer
-		if code, err := run([]string{"run", spec.Scenario.ID}, nil, &direct); code != 0 || err != nil {
+		if code, err := run([]string{"run", spec.Scenario.ID}, nil, &direct, io.Discard); code != 0 || err != nil {
 			t.Fatal(code, err)
 		}
-		if code, err := run([]string{"replay"}, bytes.NewReader(data), &replay); code != 0 || err != nil {
+		if code, err := run([]string{"replay"}, bytes.NewReader(data), &replay, io.Discard); code != 0 || err != nil {
 			t.Fatal(code, err)
 		}
 		if !bytes.Equal(direct.Bytes(), replay.Bytes()) {
@@ -85,7 +85,7 @@ func TestCLIReplayIsIdentical(t *testing.T) {
 func TestBoundedProtocol(t *testing.T) {
 	for _, bad := range []string{"", "[]", "{}", "{} {}", strings.Repeat(" ", maxInput+1)} {
 		var buf bytes.Buffer
-		if code, err := run([]string{"replay"}, strings.NewReader(bad), &buf); code != 2 || err == nil || buf.Len() != 0 {
+		if code, err := run([]string{"replay"}, strings.NewReader(bad), &buf, io.Discard); code != 2 || err == nil || buf.Len() != 0 {
 			t.Fatal("invalid input accepted")
 		}
 	}
@@ -93,7 +93,7 @@ func TestBoundedProtocol(t *testing.T) {
 		t.Fatal("oversize output accepted")
 	}
 	for _, args := range [][]string{nil, {"run", "unknown"}, {"check", "extra"}} {
-		if code, err := run(args, nil, io.Discard); code != 2 || err == nil {
+		if code, err := run(args, nil, io.Discard, io.Discard); code != 2 || err == nil {
 			t.Fatal(args)
 		}
 	}
@@ -116,7 +116,7 @@ func TestEvidenceRecomputesVerdict(t *testing.T) {
 		t.Fatal(err)
 	}
 	var out bytes.Buffer
-	code, err := run([]string{"replay"}, bytes.NewReader(input), &out)
+	code, err := run([]string{"replay"}, bytes.NewReader(input), &out, io.Discard)
 	if err != nil || code != 0 {
 		t.Fatal(err, code)
 	}
@@ -148,7 +148,7 @@ func TestInvalidEvidence(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		code, err := run([]string{"replay"}, bytes.NewReader(input), io.Discard)
+		code, err := run([]string{"replay"}, bytes.NewReader(input), io.Discard, io.Discard)
 		if code != 2 || err == nil {
 			t.Fatalf("accepted bad evidence: %s", input)
 		}
