@@ -55,9 +55,15 @@ class Report(BaseModel):
     baseline: Result
 
 
-def _invoke(spec: dict | None = None):
-    # Only the two literal operations reach argv. A snapshot always travels on stdin.
-    mode = "catalog" if spec is None else "replay"
+class Expectation(BaseModel):
+    failure: str
+    duration_ms: int
+    event: str
+
+
+def _invoke(spec: dict | None = None, *, check: bool = False):
+    # Only literal operations reach argv. A snapshot always travels on stdin.
+    mode = "replay" if spec is not None else ("check" if check else "catalog")
     payload = b"" if spec is None else json.dumps(spec, ensure_ascii=False).encode()
     if len(payload) > MAX_INPUT:
         raise EngineError("Snapshot too large")
@@ -77,7 +83,9 @@ def _invoke(spec: dict | None = None):
                 data = proc.stdout.read(MAX_OUTPUT + 1)
                 if len(data) > MAX_OUTPUT:
                     raise EngineError("Engine output too large")
-                if proc.wait() != 0:
+                code = proc.wait()
+                # check still emits the independent targets on fixture drift.
+                if code != 0 and not (mode == "check" and code == 1):
                     raise EngineError("Engine failed or timed out")
             finally:
                 timer.cancel()
@@ -109,6 +117,21 @@ def catalog() -> dict[str, dict]:
 
 def snapshot(scenario_id: str) -> dict:
     return deepcopy(catalog()[scenario_id])
+
+
+@lru_cache(maxsize=1)
+def expectations() -> dict[str, Expectation]:
+    rows = _invoke(check=True)
+    try:
+        targets = {
+            row["scenario"]: Expectation.model_validate(row["expected"], strict=True)
+            for row in rows
+        }
+        if len(targets) != len(rows) or targets.keys() != catalog().keys():
+            raise EngineError("Incomplete fixture expectations")
+        return targets
+    except (KeyError, TypeError, ValidationError) as exc:
+        raise EngineError("Invalid fixture expectations") from exc
 
 
 def execute(spec: dict) -> dict:

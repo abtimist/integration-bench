@@ -18,7 +18,7 @@ docker compose up --build -d --wait
 
 Open [the sandbox](http://127.0.0.1:8000). The initial **Sample run** shows a failure without creating history. **Run scenario** saves your first trace. Use **Demo guide** in the header for a walkthrough.
 
-**Workflow failed** means the contact write missed its contract. The rate-limit fixture deliberately returns 429. If it behaves as expected, the CLI regression check passes. An unexpected 201 would signal drift. The console displays workflow results and leaves fixture verification to the CLI.
+**Workflow failed** means the contact write missed its contract. The rate-limit fixture deliberately returns 429. If it behaves as expected, the CLI regression check passes. An unexpected 201 would signal drift. To find a saved failure that differs from its fixture, open **Run history** and select **Unexpected failures only**. The first result is the newest match.
 
 Compose binds only to the loopback interface. One non-root container serves the browser assets and API on port 8000. The named volume `bench-data` holds `/data/bench.sqlite3`. Stop with `docker compose down` and start with `docker compose up -d --wait` to reuse history. Keep the same Compose project name to reuse the same volume.
 
@@ -53,6 +53,12 @@ go build -o bin/bench ./cmd/bench
 ```
 
 For a stricter comparison of every field in the original snapshots and reports, run `go test ./...`. A short [beginner guide](docs/first-run.md) traces the 429 example from the Go entry point to the browser and maps each change to a test.
+
+## Find a saved regression
+
+**Run history** compares failed workflows with the current `bench check` targets. For example, **Rate limited** normally fails the workflow’s 201 check with a 429 in 84 ms. That is an **Expected failure**. A saved 401 for this same scenario is an **Unexpected failure**. Its row shows the difference. Open the row to see the original workflow checks, compare with the healthy baseline or export the evidence.
+
+**Unexpected failures only** searches the full history, including runs beyond the visible page. It excludes successful workflows, even unexpected successes. Use `bench check` to catch both directions of drift in the built-in scenarios. A stored run can differ from the current fixture and still reproduce exactly with `bench verify`.
 
 ## Share a failure and replay it offline
 
@@ -125,11 +131,11 @@ The verdict measures the **workflow contract**. A regression test for the 429 sc
 ## Architecture and tradeoffs
 
 - **React, TypeScript and Vite** render the [sandbox](web/src/main.tsx), [timeline and comparison](web/src/Report.tsx), and [history](web/src/History.tsx). The client selects a scenario ID. Go produces the trace, diagnosis and verdict.
-- **FastAPI** exposes [six operations](app/main.py). `GET /api/scenarios` supplies the catalog and sample. `POST /api/runs` accepts only a scenario selection such as `{"scenario":"rate-limit"}`. `GET /api/runs` lists saved runs newest first, with a `before` cursor. `GET /api/runs/{id}` retrieves one report. `GET /api/runs/{id}/evidence` downloads its report and snapshot together. `POST /api/runs/{id}/rerun` re-executes a saved snapshot.
-- **The Python adapter** [invokes a fixed local binary](app/runner.py) with either `catalog` or `replay`. It caches the catalog and passes one versioned JSON snapshot to each replay on stdin. Both sides cap input at 32 KiB and output at 128 KiB. FastAPI gives the worker three seconds of wall time. Missing, stalled or invalid workers return HTTP 503 and leave history unchanged. Starting a process per run keeps the interface small at the cost of process startup overhead.
+- **FastAPI** exposes [six operations](app/main.py). `GET /api/scenarios` supplies the catalog and sample. `POST /api/runs` accepts only a scenario selection such as `{"scenario":"rate-limit"}`. `GET /api/runs` lists 12 runs per page by descending save ID, so tied timestamps are stable. Set `unexpected_only=true` to filter before pagination. Send the last displayed ID as the exclusive `before` cursor and keep the same filter. `GET /api/runs/{id}` retrieves one report. `GET /api/runs/{id}/evidence` downloads its report and snapshot together. `POST /api/runs/{id}/rerun` re-executes a saved snapshot.
+- **The Python adapter** [invokes a fixed local binary](app/runner.py) with `catalog`, `check` or `replay`. It caches the catalog and the independent expected values from `check` for the server process. Each replay receives one versioned JSON snapshot on stdin. Both sides cap input at 32 KiB and output at 128 KiB. FastAPI gives the worker three seconds of wall time. Missing, stalled or invalid workers return HTTP 503 and leave history unchanged. Starting a process per run keeps the interface small at the cost of process startup overhead.
 - **The Go engine** embeds [owned fixtures](internal/engine/scenarios.json). [The local CRM](internal/engine/crm.go) compares fixed millisecond offsets to an inclusive deadline without sleeping. It checks HTTP status and the required top-level string fields of the saved success body. The healthy CRM response and single on-time webhook are the two baselines.
 - **The webhook receiver** [deduplicates by event ID](internal/engine/webhook.go) within one run. Each run and baseline has independent state. This models processing semantics without a live queue, shared deduplication store or transport timing.
-- **SQLite** [stores](app/history.py) the versioned input snapshot, original report, UTC creation time and optional parent ID. Changing a catalog entry preserves earlier replay inputs. A rerun computes a fresh report with the supported runner version. Unknown snapshot versions are rejected. This favors reproducibility over storage size. History grows until the operator archives or replaces the volume.
+- **SQLite** [stores](app/history.py) the versioned input snapshot, original report, UTC creation time and optional parent ID. Changing a catalog entry preserves earlier replay inputs. A rerun computes a fresh report with the supported runner version. Unknown snapshot versions are rejected. This favors reproducibility over storage size. History grows until the operator archives or replaces the volume. The failure filter reads saved reports until it finds a page and one more match or exhausts the cursor. Rare matches can require a full scan. It never reruns or edits saved traces.
 - **Scope** is a single-user local demo. The paths shown in traces are synthetic operation names inside the Go process. There are no configurable targets, provider connections, login flows, background retries, real credentials or network time measurements. The 401 is a fixed synthetic response. Keep the unauthenticated service local.
 
 **Design references.** [WireMock’s fixed delays](https://wiremock.org/docs/simulating-faults/) inspired the fault profiles. [Postman’s saved request and response examples](https://learning.postman.com/docs/use/send-requests/response-data/examples) inspired the baseline comparison. Integration Bench uses its own fixtures, advances a simulated clock and explains the failed contract check. Neither product is required.
@@ -151,6 +157,16 @@ python -m uvicorn app.main:app --host 127.0.0.1 --port 8000
 ```
 
 Stop Compose first if it is using port 8000. The default development database is `data/bench.sqlite3`. Set `BENCH_DB` to a different writable path to isolate it. For hot reload, run the API with `--reload` and use `npm --prefix web run dev` in another terminal. Vite proxies only `/api` to the local service.
+
+To try [360 reproducible synthetic runs](tests/test_history.py) after building, use a disposable database from the repository root with the virtual environment active.
+
+```sh
+demo_db="$(mktemp -d)/history.db"
+python -c 'from pathlib import Path; import sys; from tests.test_history import populate; populate(Path(sys.argv[1]))' "$demo_db"
+BENCH_DB="$demo_db" python -m uvicorn app.main:app --host 127.0.0.1 --port 8001
+```
+
+Open [the history demo](http://127.0.0.1:8001) and choose **Run history** → **Unexpected failures only**. Look for **#180**, the first of 17 matches. It shares a timestamp with #179 and has 180 newer runs ahead of it in the full list. The rate-limit fixture expects 429 and the saved result is 401.
 
 With the virtual environment active, run the checks from the repository root.
 

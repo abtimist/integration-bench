@@ -56,3 +56,40 @@ def test_cli_and_browser_api_have_identical_reports(tmp_path):
         )
         saved = client.post("/api/runs", json={"scenario": scenario}).json()
         assert direct == {key: saved[key] for key in direct}
+
+
+@pytest.mark.parametrize("drift", [True, False])
+def test_history_reads_only_independent_targets(tmp_path, monkeypatch, drift):
+    import json
+    import subprocess
+
+    client = TestClient(create_app(tmp_path / "db"))
+    saved = client.post("/api/runs", json={"scenario": "rate-limit"}).json()
+    rows = json.loads(subprocess.check_output([runner.BINARY, "check"], timeout=3))
+    if drift:
+        row = next(row for row in rows if row["scenario"] == "rate-limit")
+        row["expected"]["duration_ms"] += 1
+        row["matched"] = False
+    else:
+        rows = []  # An incomplete result must never imply "no failures".
+
+    worker = tmp_path / "check-worker"
+    worker.write_text(
+        f"#!{sys.executable}\nimport sys\nassert sys.argv[1:] == ['check']\n"
+        f"print({json.dumps(rows)!r})\nraise SystemExit({int(drift)})\n"
+    )
+    worker.chmod(0o700)
+    monkeypatch.setattr(runner, "BINARY", worker)
+    runner.expectations.cache_clear()
+    try:
+        result = client.get("/api/runs?unexpected_only=true")
+        if drift:
+            assert result.status_code == 200
+            (entry,) = result.json()["items"]
+            assert entry["id"] == saved["id"]
+            assert entry["difference"] == "Expected 85 ms, observed 84 ms."
+        else:
+            assert result.status_code == 503
+        assert client.get("/api/runs/1").json() == saved
+    finally:
+        runner.expectations.cache_clear()

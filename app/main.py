@@ -52,8 +52,11 @@ def create_app(database: Path) -> FastAPI:
         return history.record(snapshot(selection.scenario))
 
     @api.get("/api/runs")
-    def recent(before: Annotated[int | None, Query(gt=0, lt=2**63)] = None):
-        return history.page(before)
+    def recent(
+        before: Annotated[int | None, Query(gt=0, lt=2**63)] = None,
+        unexpected_only: bool = False,
+    ):
+        return history.page(before, unexpected_only)
 
     def archived(run_id: int):
         saved = history.load(run_id)

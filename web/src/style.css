@@ -103,7 +103,7 @@ button,
 }
 button:disabled,
 select:disabled,
-.entry[aria-disabled="true"],
+.history [aria-disabled="true"],
 .primary[aria-disabled="true"] {
   cursor: wait;
 }
@@ -760,7 +760,25 @@ dialog:has(.guide) {
   max-width: 1100px;
 }
 .history > p {
-  margin: 8px 0 24px;
+  margin: 8px 0;
+}
+.history-filter {
+  display: flex;
+  width: fit-content;
+  min-height: 44px;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 12px;
+  cursor: pointer;
+  font-weight: 580;
+}
+.history-filter input {
+  margin: 0;
+  width: 18px;
+  height: 18px;
+  cursor: pointer;
+  accent-color: var(--primary);
+  scroll-margin-block: 14px;
 }
 .history .secondary {
   margin: 20px auto;
@@ -796,12 +814,19 @@ dialog:has(.guide) {
   font-weight: 470;
   color: var(--muted);
 }
-.entry span {
+.entry > span {
   display: flex;
   align-items: center;
   gap: 8px;
 }
+.entry .expected {
+  color: var(--body);
+}
 .entry small {
+  display: block;
+  font-size: 12px;
+}
+.entry > small {
   text-align: right;
 }
 @media (max-width: 1110px) {
@@ -899,8 +924,8 @@ dialog:has(.guide) {
     font-size: 13px;
     padding: 16px;
   }
-  .entry small,
-  .entry span:not(.run-id) {
+  .entry > small,
+  .entry > span:not(.run-id) {
     grid-column: 2;
     text-align: left;
   }

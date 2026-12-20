@@ -134,6 +134,7 @@ function Bench({ catalog }: { catalog: Catalog }) {
   const [history, setHistory] = useState(false);
   const [selected, setSelected] = useState(catalog.sample.scenario);
   const [report, setReport] = useState<Report | null>(catalog.sample);
+  const [difference, setDifference] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(false);
   const scenario = catalog.scenarios.find((s) => s.id === selected);
@@ -147,17 +148,19 @@ function Bench({ catalog }: { catalog: Catalog }) {
     reportHeading.current?.focus();
   }, [history]);
 
-  function open(run: Report) {
+  function open(run: Report, difference: string | null) {
     openingRun.current = true;
     setHistory(false);
     setSelected(run.scenario);
     setReport(run);
+    setDifference(difference);
     setError(false);
   }
   function choose(id: string) {
     if (id === selected) return;
     setSelected(id);
     setReport(null);
+    setDifference(null);
     setError(false);
   }
   async function run() {
@@ -176,6 +179,7 @@ function Bench({ catalog }: { catalog: Catalog }) {
               body: JSON.stringify({ scenario: selected }),
             }),
       );
+      setDifference(null);
     } catch {
       setError(true);
     } finally {
@@ -307,7 +311,11 @@ function Bench({ catalog }: { catalog: Catalog }) {
               </p>
             )}
             {report ? (
-              <ReportView key={report.id ?? "sample"} report={report} />
+              <ReportView
+                key={report.id ?? "sample"}
+                report={report}
+                difference={difference}
+              />
             ) : (
               <section className="empty card">
                 <FlaskConical />

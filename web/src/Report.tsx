@@ -278,7 +278,13 @@ function FixtureNote({ report }: { report: Report }) {
   );
 }
 
-export default function ReportView({ report }: { report: Report }) {
+export default function ReportView({
+  report,
+  difference,
+}: {
+  report: Report;
+  difference: string | null;
+}) {
   const { result } = report;
   const Icon = result.passed ? CircleCheck : CircleX;
   return (
@@ -322,7 +328,18 @@ export default function ReportView({ report }: { report: Report }) {
           </div>
         </section>
         <Checks result={result} />
-        <FixtureNote report={report} />
+        {difference && (
+          <p className="fixture-note">
+            <FlaskConical />
+            <span>
+              <b>Unexpected failure against the current fixture.</b>{" "}
+              {difference}
+            </span>
+          </p>
+        )}
+        {(!difference || report.scenario !== "rate-limit") && (
+          <FixtureNote report={report} />
+        )}
       </div>
       <Trace result={result} />
     </>

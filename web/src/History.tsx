@@ -1,5 +1,11 @@
-import { useEffect, useState, useRef } from "react";
-import { Clock3, ChevronRight, CircleCheck, CircleX } from "lucide-react";
+import { useEffect, useLayoutEffect, useState, useRef } from "react";
+import {
+  Clock3,
+  ChevronRight,
+  CircleCheck,
+  CircleX,
+  FlaskConical,
+} from "lucide-react";
 import { api } from "./api";
 import type { Report } from "./types";
 
@@ -10,19 +16,53 @@ type Entry = {
   title: string;
   created: string;
   parent: number | null;
+  failure: "expected" | "unexpected" | null;
+  difference: string | null;
 };
 type Page = { items: Entry[]; more: boolean };
 
-export default function History({ onOpen }: { onOpen: (run: Report) => void }) {
+export default function History({
+  onOpen,
+}: {
+  onOpen: (run: Report, difference: string | null) => void;
+}) {
   const [items, setItems] = useState<Entry[]>([]);
   const [more, setMore] = useState(false);
+  const [unexpectedOnly, setUnexpectedOnly] = useState(false);
   const [busy, setBusy] = useState(true);
   const [failed, setFailed] = useState(false);
-  async function fetchRuns(before?: number) {
+  const active = useRef<AbortController | null>(null);
+  const older = useRef<HTMLButtonElement>(null);
+  const list = useRef<HTMLDivElement>(null);
+  const focusIndex = useRef<number | null>(null);
+
+  useLayoutEffect(() => {
+    const index = focusIndex.current;
+    if (index === null) return;
+    focusIndex.current = null;
+    list.current?.querySelectorAll("button")[index]?.focus();
+  }, [items]);
+
+  async function fetchRuns(only: boolean, before?: number) {
     setBusy(true);
     setFailed(false);
+    if (!before) {
+      setUnexpectedOnly(only);
+      setItems([]);
+      setMore(false);
+    }
+    const params = new URLSearchParams();
+    if (only) params.set("unexpected_only", "true");
+    if (before) params.set("before", String(before));
     try {
-      const page = await api<Page>(before ? "runs?before=" + before : "runs");
+      active.current = new AbortController();
+      const page = await api<Page>(params.size ? "runs?" + params : "runs", {
+        signal: active.current.signal,
+      });
+      // Only follow a page request if the user hasn't moved elsewhere.
+      if (before && document.activeElement === older.current) {
+        focusIndex.current = items.length;
+      }
       setItems((old) => (before ? [...old, ...page.items] : page.items));
       setMore(page.more);
     } catch {
@@ -31,18 +71,18 @@ export default function History({ onOpen }: { onOpen: (run: Report) => void }) {
       setBusy(false);
     }
   }
-  const active = useRef<AbortController | null>(null);
   useEffect(() => {
-    void fetchRuns();
+    void fetchRuns(false);
     return () => active.current?.abort();
   }, []);
-  async function open(id: number) {
+  async function open(item: Entry) {
     if (busy) return;
     setBusy(true);
     try {
       active.current = new AbortController();
       onOpen(
-        await api<Report>("runs/" + id, { signal: active.current.signal }),
+        await api<Report>("runs/" + item.id, { signal: active.current.signal }),
+        item.difference,
       );
     } catch {
       setFailed(true);
@@ -53,31 +93,66 @@ export default function History({ onOpen }: { onOpen: (run: Report) => void }) {
     <main className="history layout">
       <h1>Run history</h1>
       <p>
-        Open a run to inspect its saved trace or rerun it with the original
-        fixtures.
+        Newest saved runs first. Expected failures match the current fixture,
+        including its timing.
       </p>
+      <label className="history-filter">
+        <input
+          type="checkbox"
+          checked={unexpectedOnly}
+          aria-disabled={busy}
+          onChange={() => !busy && fetchRuns(!unexpectedOnly)}
+        />
+        Unexpected failures only
+      </label>
       {failed && (
         <div role="alert">
           Couldn’t load run history.
-          <button onClick={() => fetchRuns()}>Try again</button>
+          <button onClick={() => fetchRuns(unexpectedOnly)}>Try again</button>
         </div>
       )}
-      <div className="card" aria-busy={busy}>
+      <div className="card" aria-busy={busy} ref={list}>
         {items.map((item) => {
-          const Icon = item.passed ? CircleCheck : CircleX;
+          const expected = item.failure === "expected";
+          const Icon = item.passed
+            ? CircleCheck
+            : expected
+              ? FlaskConical
+              : CircleX;
+          const status = expected
+            ? "Expected failure"
+            : item.failure === "unexpected"
+              ? "Unexpected failure"
+              : "Workflow failed";
           return (
             <button
               aria-disabled={busy}
               className="entry"
               key={item.id}
-              onClick={() => open(item.id)}
+              onClick={() => open(item)}
             >
               <span className="run-id">#{item.id}</span>
-              <strong>{item.name}</strong>
-              <span className={item.passed ? "positive" : "negative"}>
+              <strong>
+                {item.name}
+                {!item.passed && <small>{item.title}</small>}
+              </strong>
+              <span
+                className={
+                  item.passed ? "positive" : expected ? "expected" : "negative"
+                }
+              >
                 <Icon />
-                <span className="sr">{item.passed ? "Passed" : "Failed"} </span>
-                {item.title}
+                <span>
+                  {item.passed ? (
+                    <>
+                      <span className="sr">Passed </span>
+                      {item.title}
+                    </>
+                  ) : (
+                    status
+                  )}
+                  {item.difference && <small>{item.difference}</small>}
+                </span>
               </span>
               <small>
                 {item.parent && "Rerun of #" + item.parent + " · "}
@@ -92,17 +167,24 @@ export default function History({ onOpen }: { onOpen: (run: Report) => void }) {
         {!busy && !failed && items.length === 0 && (
           <section className="empty">
             <Clock3 />
-            <h2>No saved runs yet</h2>
-            <p>Run a scenario in the sandbox to start your history.</p>
+            <h2>
+              {unexpectedOnly ? "No unexpected failures" : "No saved runs yet"}
+            </h2>
+            <p>
+              {unexpectedOnly
+                ? "Clear the filter to see all saved runs."
+                : "Run a scenario in the sandbox to start your history."}
+            </p>
           </section>
         )}
         {busy && <p role="status">Loading…</p>}
       </div>
       {more && !failed && (
         <button
+          ref={older}
           className="secondary"
-          disabled={busy}
-          onClick={() => fetchRuns(items.at(-1)?.id)}
+          aria-disabled={busy}
+          onClick={() => !busy && fetchRuns(unexpectedOnly, items.at(-1)?.id)}
         >
           Load older runs
         </button>

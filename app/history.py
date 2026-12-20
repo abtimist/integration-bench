@@ -6,9 +6,36 @@ from contextlib import closing
 from datetime import UTC, datetime
 from pathlib import Path
 
-from .runner import execute
+from .runner import execute, expectations
 
 PAGE_SIZE = 12
+
+
+def classify_failure(report: dict) -> tuple[str | None, str | None]:
+    """Compare a saved failure to current bench check targets without rerunning it."""
+    result = report["result"]
+    if result["passed"] or (want := expectations().get(report["scenario"])) is None:
+        return None, None
+
+    event = result["steps"][-1]["detail"]
+    failed = ", ".join(c["name"] for c in result["checks"] if not c["passed"])
+    if event != want.event:
+        difference = f"Expected {want.event}, observed {event}."
+    elif not want.failure:
+        difference = f"Expected a pass, observed a failure on {failed}."
+    elif failed != want.failure:
+        difference = (
+            f"Expected failure on {want.failure}, observed failure on {failed}."
+        )
+    elif result["duration"] != want.duration_ms:
+        difference = (
+            f"Expected {want.duration_ms} ms, observed {result['duration']} ms."
+        )
+    elif not report["baseline"]["passed"]:
+        difference = "Expected a passing baseline, observed a failed baseline."
+    else:
+        return "expected", None
+    return "unexpected", difference
 
 
 class History:
@@ -47,24 +74,32 @@ class History:
             "parent": parent,
         }
 
-    def page(self, before: int | None) -> dict:
+    def page(self, before: int | None, unexpected_only: bool = False) -> dict:
+        items = []
         with closing(sqlite3.connect(self.path)) as db:
+            # Scan the ID cursor only to the next matching row beyond this page.
             rows = db.execute(
                 """SELECT id,created,report,parent FROM runs
-                           WHERE id < ? ORDER BY id DESC LIMIT ?""",
-                (before or 2**63 - 1, PAGE_SIZE + 1),
-            ).fetchall()
-        items = []
-        for run_id, created, payload, parent in rows[:PAGE_SIZE]:
-            report = json.loads(payload)
-            items.append(
-                {
-                    "id": run_id,
-                    "created": created,
-                    "name": report["name"],
-                    "passed": report["result"]["passed"],
-                    "title": report["result"]["title"],
-                    "parent": parent,
-                }
+                   WHERE id < ? ORDER BY id DESC""",
+                (before or 2**63 - 1,),
             )
-        return {"items": items, "more": len(rows) > PAGE_SIZE}
+            for run_id, created, payload, parent in rows:
+                report = json.loads(payload)
+                failure, difference = classify_failure(report)
+                if unexpected_only and failure != "unexpected":
+                    continue
+                if len(items) == PAGE_SIZE:
+                    return {"items": items, "more": True}
+                items.append(
+                    {
+                        "id": run_id,
+                        "created": created,
+                        "name": report["name"],
+                        "passed": report["result"]["passed"],
+                        "title": report["result"]["title"],
+                        "parent": parent,
+                        "failure": failure,
+                        "difference": difference,
+                    }
+                )
+        return {"items": items, "more": False}

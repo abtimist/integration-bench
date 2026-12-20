@@ -393,6 +393,10 @@ test("Keyboard focus follows a saved run at 320, including a pending read", asyn
   await expect(entry).not.toBeInViewport();
   await key("Tab"); // Demo guide
   await key("Tab"); // Theme switch
+  await key("Tab");
+  await focused(
+    page.getByRole("checkbox", { name: "Unexpected failures only" }),
+  );
   for (let i = 0; i <= reruns; i++) {
     await key("Tab");
     // Keep the whole outline (3px plus a 2px offset) inside the viewport.
@@ -529,4 +533,62 @@ test("Long synthetic values wrap in workflow checks, JSON, headers and compariso
     expect(await fits()).toBe(true);
     await page.keyboard.press("Escape");
   }
+});
+
+test("History skips expected failures and focuses the first older run", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 320, height: 568 });
+  // Ensure at least two pages, even when this test runs on its own.
+  let newest = 0;
+  for (let i = 0; i < 13; i++) {
+    const response = await page.request.post("/api/runs", {
+      data: { scenario: "rate-limit" },
+    });
+    expect(response.status()).toBe(201);
+    newest = (await response.json()).id;
+  }
+  await page.goto("/");
+  await page.getByRole("button", { name: "Run history" }).click();
+  const filter = page.getByRole("checkbox", {
+    name: "Unexpected failures only",
+  });
+  const first = page.getByRole("button", {
+    name: new RegExp("^#" + newest + "\\b.*Expected failure"),
+  });
+  await expect(first).toBeVisible();
+  const filtered = page.waitForResponse((r) =>
+    r.url().endsWith("/api/runs?unexpected_only=true"),
+  );
+  await filter.press("Space");
+  await expect(filter).toBeChecked();
+  await expect(filter).toBeFocused();
+  // A persistent Compose volume can already contain older unexpected failures.
+  const { items } = await (await filtered).json();
+  if (items.length) {
+    const target = page.getByRole("button", { name: /^#\d/ }).first();
+    await expect(target).toHaveAccessibleName(
+      new RegExp("^#" + items[0].id + "\\b.*Unexpected failure"),
+    );
+    await expect(target).toContainText(items[0].difference);
+  } else {
+    await expect(
+      page.getByRole("heading", { name: "No unexpected failures" }),
+    ).toBeVisible();
+  }
+  await expect(first).toHaveCount(0);
+
+  await page.keyboard.press("Space");
+  await expect(first).toBeVisible();
+  await expect(filter).toBeFocused();
+  for (let i = 0; i < 13; i++) await page.keyboard.press("Tab");
+  const more = page.getByRole("button", { name: "Load older runs" });
+  await expect(more).toBeFocused();
+  await page.keyboard.press("Enter");
+  const older = page.getByRole("button", {
+    name: new RegExp("^#" + (newest - 12) + "\\b"),
+  });
+  await expect(older).toBeFocused();
+  await expect(older).toBeInViewport({ ratio: 1 });
+  await expect(older).toHaveCSS("outline-style", "solid");
 });
