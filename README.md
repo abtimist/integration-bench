@@ -22,6 +22,8 @@ Open [the sandbox](http://127.0.0.1:8000). The initial **Sample run** shows a fa
 
 Compose binds only to the loopback interface. One non-root container serves the browser assets and API on port 8000. The named volume `bench-data` holds `/data/bench.sqlite3`. Stop with `docker compose down` and start with `docker compose up -d --wait` to reuse history. Keep the same Compose project name to reuse the same volume.
 
+**Changing versions?** [Back up, upgrade and roll back](docs/operations.md) with a checked SQLite snapshot and the original image. Restoring a backup leaves later writes in the upgraded volume.
+
 Builds download dependencies. The running application uses same-origin assets, bundled fonts and local API calls. A build behind a corporate TLS proxy can optionally mount its public CA at build time with `docker build --secret id=build_ca,src=/path/to/ca.crt -t integration-bench-bench .`, then use `docker compose up --no-build -d --wait` from the default checkout directory.
 
 ## Run in CI or from a terminal
