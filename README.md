@@ -1,10 +1,10 @@
 # Integration Bench
 
-Reproduce a CRM sync failure, inspect the exact request and response, then compare the failed check with a passing run. Seven synthetic scenarios run entirely on one machine. One Go engine powers the browser and the standalone CLI. No account, API key or live provider is required.
+Reproduce a synthetic CRM sync failure, compare it with a healthy run and send a teammate one file they can verify offline. The browser and standalone CLI share one Go engine and seven local scenarios. No account, API key or live provider is required.
 
-![Rate-limited write in the light console with the failed 201 versus 429 check above the timeline and retry header](docs/sandbox.png)
+![The failed write shows 201 expected and 429 actual, the fixture expectation and the offline command for run 1](docs/sandbox.png)
 
-[Follow one run through the code](docs/first-run.md) · [Compare two traces](docs/comparison.png) · [Inspect a webhook](docs/webhook.png) · [Dark console](docs/dark.png) · [Phone layout](#on-a-phone)
+[One-minute demo](#one-minute-demo) · [Follow one run through the code](docs/first-run.md) · [Compare two traces](docs/comparison.png) · [Inspect a webhook](docs/webhook.png) · [Dark console](docs/dark.png) · [Phone layout](#on-a-phone)
 
 ## Run locally
 
@@ -68,7 +68,7 @@ For a stricter comparison of every field in the original snapshots and reports, 
 
 ## Share a failure and replay it offline
 
-Choose **Run scenario** or open a saved report from **Run history**, then choose **Export run**. The sample has no saved input. In the downloaded JSON, read `report.result.checks` for the expected and actual values, `report.baseline` for the passing trace and `snapshot` for the exact input. **Copy JSON** still copies just the selected body.
+Choose **Run scenario** or open a saved report from **Run history**, then choose **Export run**. The sample has no saved input. **Verify offline** shows the command for that download. You run it in a terminal. In the file, read `report.result.checks` for the expected and actual values, `report.baseline` for the passing trace and `snapshot` for the exact input. **Copy** in the JSON inspector copies just the selected body.
 
 Give a teammate the file. With Go 1.24 or newer they can verify it offline from a checkout, without FastAPI or the original database. Substitute the download path for the example filename.
 
@@ -101,13 +101,21 @@ Follow the zero-based field path in the recorded and replayed values. Long text 
 
 Both `verify` and `replay` use the saved snapshot, accept at most 32 KiB on stdin and leave history unchanged.
 
-## A two-minute interview demo
+## One-minute demo
 
-1. Run **Rate limited**. Select **Request sent** and **Response received**. The 84 ms response clears the timing check. HTTP status fails because the CRM returned 429. The retry header says to wait 30 seconds.
-2. Choose **Compare baseline**. The identical contact produces 201 and a contact ID on the healthy path. Close with Escape. Run **Healthy sync** to see all three checks pass.
-3. Run **Invalid schema**. HTTP now succeeds, yet the ID is a number. Point to the failed field path in **Workflow checks**.
-4. Run **Duplicate delivery** and select each receipt. The event ID repeats, the write count stays at one and both deliveries are acknowledged. **Delayed delivery** isolates a different issue. Processing succeeds after the delivery window.
-5. Reload, open **Run history**, select the original failure and choose **Rerun**. The original stays intact. The new run records its parent and uses the saved input, fault and baseline.
+Start with the sandbox open and the [Go CLI built](#run-in-ci-or-from-a-terminal). The timings are a suggested presentation pace.
+
+1. **0–15 seconds.** Choose **Rate limited → Run scenario**. The contact write needed **201 Created**. It received **429 Too Many Requests** in 84 simulated milliseconds, within the deadline.
+2. **15–30 seconds.** Open **Compare baseline**. The same input produced a contact ID in the healthy response. Close with Escape and point to `Retry-After` in the selected response headers. The fixture expects this failure.
+3. **30–45 seconds.** Choose **Export run**. On a machine with the compatible binary, run the command under **Verify offline**, substituting the download path. For example, `./bin/bench verify < ~/Downloads/bench-run-1.json`.
+4. **45–60 seconds.** Read `matched: true` beside `workflow_passed: false`. The CLI reproduced the simulated failure without the history database. This comparison cannot authenticate the export or establish how a real connector or provider behaves.
+
+### Explore other scenarios
+
+1. Run **Healthy sync** to see all three checks pass.
+2. Run **Invalid schema**. HTTP succeeds, yet the ID is a number. Find the failed field path in **Workflow checks**.
+3. Run **Duplicate delivery** and select each receipt. The event ID repeats, the write count stays at one and both deliveries are acknowledged. **Delayed delivery** isolates a different issue. Processing succeeds after the delivery window.
+4. Reload, open **Run history**, select the original failure and choose **Rerun**. The original stays intact. The new run records its parent and uses the saved input, fault and baseline.
 
 ### Recover a saved rerun
 

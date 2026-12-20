@@ -246,10 +246,16 @@ function Bench({ catalog }: { catalog: Catalog }) {
                 </li>
               </ol>
               <p>
-                <b>Workflow vs. fixture.</b> A 429 fails the contact write. The
-                CLI can still pass this fixture because it expects that failure.
-                Run <code>bench check</code> to check for drift in the built-in
-                scenarios.
+                <b>Workflow vs. fixture.</b> A 429 fails the contact write.{" "}
+                <code>bench check</code> expects this failure when it tests the
+                built-in scenarios.
+              </p>
+              <p>
+                <b>Verify an export.</b> From the project root, use the command
+                on the saved report with your download path. A match means the
+                simulator reproduced the report. It can return{" "}
+                <code>matched: true</code> and{" "}
+                <code>workflow_passed: false</code> together.
               </p>
               <p>
                 All event times are simulated. No live provider or credentials

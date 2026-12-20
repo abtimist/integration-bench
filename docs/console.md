@@ -4,22 +4,29 @@ On **Rate limited**, start with **Workflow failed**. The contact write needed 20
 
 The flask note describes the current [CLI expectation](../cmd/bench/check.go). The UI does not execute a second regression test. A matching 429 can pass `bench check` when the verdict, failed check, timing, final event and healthy baseline agree. Use [`bench verify`](../README.md#share-a-failure-and-replay-it-offline) for an individual export. For webhooks, the console counts processing receipts and reads the **Contact writes** check separately. [Two deliveries produced one write](webhook.png).
 
-## What changed on screen
+## Reading a saved report
 
-The old view separated the diagnosis from the checks with the timeline and JSON. The current view puts the failed rows directly under the diagnosis and retains the original order in the report, export and CLI. A single scenario column becomes a native select on phones. The timeline stays chronological. The report keeps the run ID, parent, replay action and export visible together.
+The verdict and diagnosis share a single band. The first failed check sits just below them. Sorting affects only the displayed rows. The original order survives in the report, export and CLI. The timeline stays chronological.
 
-These captures came from local production builds in Chromium. Each used a fresh database, the same rate-limited run reopened from history and the response selected. The phone links at 390 px show the full page. At 320 px they show only the first viewport.
+**Fixture expectation** explains what the bundled test expects. **Verify offline** gives the command for the saved file. The command is a local instruction, so opening the view never implies verification. The unsaved sample has no download or file command. In a webhook report, **Webhook processing** shows the delivery and write counts separately.
 
-| Browser viewport | [Previous console](https://github.com/abtimist/integration-bench/commit/39865f9871c221ef17c8cb9a733de4909588b983) | Light | Dark |
+[Compare baseline](comparison.png) pairs the same input with the healthy and selected traces. Each side labels its own outcome above the JSON. **Copy** applies only to that body. Use **Export run** to preserve the checks, both traces and replay input together.
+
+## Screens from Chromium
+
+These screenshots use a local production build, a fresh history and the rate-limited report reopened from history. The response is selected. The 390 px links show the full page. The 320 px links show the first viewport.
+
+| Viewport | [Previous report](https://github.com/abtimist/integration-bench/commit/c064b67f197aca9fb847f5034eac8a50f70891fb) | Light | Dark |
 | --- | --- | --- | --- |
-| 1440 × 900 | [Before](before/sandbox.png) | [After](sandbox.png) | [After](dark.png) |
-| 390 × 844 | [Before](before/mobile.png) | [After](mobile.png) | [After](mobile-dark.png) |
-| 320 × 568 | [Before](before/phone320.png) | [After](phone320.png) | Tested in Chromium |
+| 1440 × 900 | [Before](https://github.com/abtimist/integration-bench/blob/c064b67f197aca9fb847f5034eac8a50f70891fb/docs/sandbox.png) | [Desktop](sandbox.png) | [Desktop](dark.png) |
+| 390 × 844 | [Before](https://github.com/abtimist/integration-bench/blob/c064b67f197aca9fb847f5034eac8a50f70891fb/docs/mobile.png) | [Phone](mobile.png) | [Phone](mobile-dark.png) |
+| 320 × 568 | [Before](https://github.com/abtimist/integration-bench/blob/c064b67f197aca9fb847f5034eac8a50f70891fb/docs/phone320.png) | [Narrow](phone320.png) | [Narrow](phone320-dark.png) |
 
-At the top of the page the HTTP mismatch row moved from y=1095 to y=508 at 390 px wide and from y=1186 to y=498 at 320 px. The latter row ends at y=549, inside the 568 px viewport. These are rounded CSS coordinates for run 1. Longer labels or replay lineage can use more room.
+For saved run 1, the HTTP mismatch row occupied y=499–552 at 320 px and y=510–567 at 390 px, rounded to CSS pixels. Both fit in the first viewport. Long identifiers, lineage or increased text size can require scrolling. In the narrow comparison dialog, using the available width keeps “Response” intact in the check name.
 
 ## Design references and decisions
 
+- The PostHog design reference informed the use of stronger type weights, small radii, one filled primary action, tinted explanations and dark code surfaces. The console keeps the existing two-arrow mark, locally bundled Inter and JetBrains Mono, and native controls. The scenario rail becomes a labeled select on small screens.
 - The Pito Agency palette reference informed the blue action and mint accent. White text sits on `#106EBE`. The `#0FFCBE` focus outline, active navigation line and local indicator sit on navy. Pass and failure states pair labels with distinct icons. The JSON view uses a dark surface in both themes.
 - [Impeccable](https://github.com/pbakaus/impeccable/blob/e27f603ee6259fd7a7bc1429b9006a1bb3f16bca/.agents/skills/impeccable/SKILL.md) (Apache 2.0) guided the Operate review of the existing app. The screenshot critique led to a stable scenario column, fewer panel boundaries and putting the first mismatch above the inspector.
 - [shadcn/ui theming](https://ui.shadcn.com/docs/theming), [skills](https://ui.shadcn.com/docs/skills) and the [pinned guide](https://github.com/shadcn-ui/ui/blob/b19754fa65a9b47d361d1c4c3d4167505fdaf41c/skills/shadcn/SKILL.md) (MIT) informed foreground, surface, action and focus tokens. Native buttons, select and dialog fit the existing keyboard paths without a component migration.
@@ -27,25 +34,31 @@ At the top of the page the HTTP mismatch row moved from y=1095 to y=508 at 390 p
 
 [Bruno reporting](https://docs.usebruno.com/bru-cli/run/reports) keeps request context with results. [Postman CLI reporting](https://learning.postman.com/docs/postman-cli/postman-cli-reporters) presents response codes, timing and failed tests. [WireMock verification](https://wiremock.org/docs/verifying/) pairs requests with nearby expected patterns. Together these informed the operation path next to the scenario, adjacent expected and actual columns, and a [same-input comparison](comparison.png). This was a documentation review. All measured behavior below is from Integration Bench.
 
-## Browser checks
+## What the checks establish
 
-The [Playwright suite](../web/e2e/sandbox.spec.ts) runs against the production build. It exercises all seven scenarios, keyboard navigation through pending history reads, dialog focus return, the saved export and replay. Dark system preference, a keyboard theme override, persistence across reload, reduced motion and a fully visible 429 row are checked at 320, 390 and 1440 px. A local browser-only test inserts a 288-character unbroken value in a check, JSON and a header, then checks for clipping in the report and comparison at 320, 390, 741, 941 and 1440 px.
+The [Playwright suite](../web/e2e/sandbox.spec.ts) covers the seven fixtures, a focused history row during a pending read, retry after an uncertain rerun, dialog focus return, theme switching, reduced motion and the browser download. It checks that the command matches the suggested filename and stays absent on the sample. A local browser fixture exercises 288-character values at 320, 390, 741, 941 and 1440 px.
 
-In addition to selected axe checks, a local probe sampled computed text colors against the nearest opaque background on the rate-limit run, comparison, duplicate run, history and guide in both themes, including phone layouts. The lowest sampled text contrast was 5.01 to 1 in light and 5.26 to 1 in dark. White on the blue run button measured 5.26 to 1. Sampled keyboard outlines against their surroundings were at least 4.85 to 1. No active page animations appeared at the tested reduced-motion checkpoints.
+In Chromium 156, a separate probe sampled rendered text against the nearest opaque background on the report, comparison, duplicate delivery, history and guide, including both phone sizes for the report and comparison. Minimum sampled text contrast was 5.01 to 1 in light mode and 5.26 to 1 in dark mode. Sampled keyboard outlines were at least 4.85 to 1. The default run button pairs white text with blue at 5.26 to 1. These samples and selected axe checks cover part of accessibility. Physical devices, human participants and screen readers were outside this lab.
+
+### Offline rehearsal
+
+A browser-generated 3,962-byte export contained **201 Created** expected and **429 Too Many Requests** actual. A separate read-only container held only the Go executable and received the file over stdin with networking disabled and no mounted history. Verification exited 0 with `matched: true`, `workflow_passed: false` and `baseline_passed: true`. The original and second download were byte-identical. An earlier export also survived reopening its original run from the second history page after the UI change.
+
+Separately, `replay` reproduced all six report fields and `check` matched all seven built-in scenarios. This is evidence for a deterministic simulation. It cannot establish the origin of an export or how a live provider or customer connector behaves.
 
 ## Timing and layout
 
-Each build ran six times per viewport, alternating which build ran first. A fresh headless Chromium 156 process loaded the light theme from a local production build with an empty SQLite history. Playwright opened the sample, ran it, opened and closed the comparison, selected request then response and reopened the run from history. The script waited for fonts and two animation frames at each checkpoint.
+Three paired Chromium runs at each viewport compared the production build at `c064b67` with this change. Each trial used a new browser process and an empty SQLite database. The order alternated within each viewport. The browser loaded the sample, saved it, opened and closed the comparison, selected the request and response and reopened the saved run from history.
 
-The table pools consecutive `requestAnimationFrame` timestamp gaps across six runs per row, rounded to 0.1 ms. The 95th percentile uses the nearest rank. The last column gives the largest per-run sum of `layout-shift` values, including shifts near user input. Every entry observed by `PerformanceObserver` had recent input, so the sum **excluding** those entries was zero in all 24 runs.
+The table pools consecutive animation frame intervals across the three trials, in milliseconds. The full set includes startup. The last column starts after the sample and fonts were ready and two animation frames had elapsed.
 
-| Viewport and build | Intervals | p95 gap | Longest gap | Gaps over 33.4 ms | Max shift sum with input |
+| Viewport and report | Intervals | p95 | Longest | Over 33.4 ms | p95 after sample ready |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| 1440 × 900 before | 287 | 49.9 ms | 183.3 ms | 15 | 0.005447 |
-| 1440 × 900 after | 285 | 66.6 ms | 266.6 ms | 22 | 0.000092 |
-| 390 × 844 before | 287 | 33.4 ms | 133.3 ms | 12 | 0.000015 |
-| 390 × 844 after | 284 | 49.9 ms | 166.7 ms | 15 | 0.000482 |
+| 1440 px · Previous | 191 | 66.8 | 350.0 | 13 | 16.8 |
+| 1440 px · Revised | 196 | 66.6 | 333.4 | 14 | 16.8 |
+| 390 px · Previous | 214 | 66.7 | 400.0 | 21 | 33.4 |
+| 390 px · Revised | 201 | 66.7 | 316.6 | 17 | 33.3 |
 
-Frame gaps increased across the full flow. To locate them, the last three runs per build and viewport also marked when the sample and its fonts were ready. On the new desktop view, 12 of 13 gaps over 33.4 ms in that subset began before readiness. On the new phone view all 10 did. After readiness, the p95 gaps were 16.8 ms before and 16.7 ms after on desktop, and 16.7 ms before and 16.8 ms after on the phone viewport. The longest post-readiness gap in the new build was 66.6 ms.
+All 12 trials recorded zero layout shift after excluding changes associated with recent input. Including those changes, the maximum sum per run was below 0.0005. These short, automated trials include browser startup, local requests and shared host scheduling. The simulated 84 ms response has no bearing on frame timing. The data cannot establish a change in human diagnosis time or predict performance on a physical phone.
 
-These small samples include Chromium startup work within the page, local requests, font loading and automation on a shared Linux host. They cannot isolate the cause of the change or predict real device performance. The browser measurements are independent of the simulated 84 ms CRM response. The review used synthetic fixtures, with no human participants, physical phones, screen readers or full accessibility certification.
+[Earlier measurements and screenshots](https://github.com/abtimist/integration-bench/blob/c064b67f197aca9fb847f5034eac8a50f70891fb/docs/console.md) cover the preceding console design.

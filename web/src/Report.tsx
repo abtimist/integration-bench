@@ -13,6 +13,7 @@ import {
   FlaskConical,
   Layers,
   ListChecks,
+  Terminal,
   X,
 } from "lucide-react";
 import type { Report, Result, Step } from "./types";
@@ -111,8 +112,8 @@ function Inspector({ step }: { step: Step }) {
         </h2>
         <span className="format">JSON</span>
         <button className="copy" aria-label="Copy JSON" onClick={copy}>
-          <span role="status">{feedback}</span>
           {feedback === "Copied" ? <Check /> : <Copy />}
+          <span role="status">{feedback || "Copy"}</span>
         </button>
       </header>
       <Json body={step.body} />
@@ -240,7 +241,13 @@ function Comparison({ report }: { report: Report }) {
       <div className="responses">
         {[report.baseline, report.result].map((result, i) => (
           <div key={i}>
-            <h3>{i === 0 ? "Healthy baseline" : report.name}</h3>
+            <h3>
+              {i === 0 ? "Healthy baseline" : report.name}
+              <span className={result.passed ? "positive" : "negative"}>
+                {result.passed ? <CircleCheck /> : <CircleX />}
+                {result.passed ? "Passed" : "Failed"}
+              </span>
+            </h3>
             <Inspector step={result.steps[result.focus]} />
           </div>
         ))}
@@ -258,23 +265,31 @@ function FixtureNote({ report }: { report: Report }) {
       (s) => s.kind === "Processing details",
     ).length;
     return (
-      <p className="fixture-note">
-        <Layers />
-        {deliveries} {deliveries === 1 ? "delivery" : "deliveries"} ·{" "}
-        {writes.actual}{" "}
-        {writes.actual === "1" ? "contact write" : "contact writes"}
-      </p>
+      <div>
+        <h3>
+          <Layers />
+          Webhook processing
+        </h3>
+        <p>
+          {deliveries} {deliveries === 1 ? "delivery" : "deliveries"} ·{" "}
+          {writes.actual}{" "}
+          {writes.actual === "1" ? "contact write" : "contact writes"}
+        </p>
+      </div>
     );
   }
   if (report.scenario !== "rate-limit") return null;
   return (
-    <p className="fixture-note">
-      <FlaskConical />
-      <span>
+    <div>
+      <h3>
+        <FlaskConical />
+        Fixture expectation
+      </h3>
+      <p>
         <code>bench check</code> expects 429 for this fixture. A 201 would
         signal drift.
-      </span>
-    </p>
+      </p>
+    </div>
   );
 }
 
@@ -291,10 +306,6 @@ export default function ReportView({
     <>
       <div className="summary">
         <div className="summary-status">
-          <strong className={result.passed ? "pass" : "fail"}>
-            <Icon />
-            {result.passed ? "Workflow passed" : "Workflow failed"}
-          </strong>
           <span>
             {report.id ? "Run #" + report.id : "Sample run"}
             {report.parent && " · Rerun of #" + report.parent}
@@ -321,25 +332,46 @@ export default function ReportView({
       </div>
       <div className="assessment">
         <section className={"verdict " + (result.passed ? "pass" : "fail")}>
-          <Icon />
+          <strong>
+            <Icon />
+            {result.passed ? "Workflow passed" : "Workflow failed"}
+          </strong>
           <div>
             <h2>{result.title}</h2>
             <p>{result.diagnosis}</p>
           </div>
         </section>
         <Checks result={result} />
-        {difference && (
-          <p className="fixture-note">
-            <FlaskConical />
-            <span>
-              <b>Unexpected failure against the current fixture.</b>{" "}
-              {difference}
-            </span>
-          </p>
-        )}
-        {(!difference || report.scenario !== "rate-limit") && (
-          <FixtureNote report={report} />
-        )}
+        <div className="report-notes">
+          {difference && (
+            <div>
+              <h3>
+                <FlaskConical />
+                Unexpected failure against the current fixture.
+              </h3>
+              <p>{difference}</p>
+            </div>
+          )}
+          {(!difference || report.scenario !== "rate-limit") && (
+            <FixtureNote report={report} />
+          )}
+          {report.id && (
+            <div>
+              <h3>
+                <Terminal />
+                Verify offline
+              </h3>
+              <p>
+                <code className="verify-command">
+                  ./bin/bench verify &lt; bench-run-{report.id}.json
+                </code>
+                {result.passed
+                  ? "A match means the replay reproduced this report."
+                  : "A match means the replay reproduced this failure."}
+              </p>
+            </div>
+          )}
+        </div>
       </div>
       <Trace result={result} />
     </>

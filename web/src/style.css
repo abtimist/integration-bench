@@ -5,13 +5,15 @@
   --body: #324c63;
   --muted: #50687e;
   --line: #d4dfe9;
-  --control: #788fa4;
+  --control: #657f96;
   --subtle: #f6f9fc;
   --primary: #106ebe;
   --primary-hover: #095793;
   --action: #095fa7;
   --selected: #e2f0ff;
-  --selected-line: #90bce5;
+  --info: #104f83;
+  --info-bg: #e8f3ff;
+  --code-bar: #193c5b;
   --success: #00674f;
   --success-bg: #e0f8f0;
   --error: #ae2638;
@@ -39,11 +41,13 @@
   --body: #d0ddeb;
   --muted: #a4bbd0;
   --line: #31475b;
-  --control: #628099;
+  --control: #86a5bf;
   --subtle: #192e42;
   --action: #87c8ff;
   --selected: #143a59;
-  --selected-line: #4489c5;
+  --info: #a4d5ff;
+  --info-bg: #10344f;
+  --code-bar: #0d1e2e;
   --success: #71e5be;
   --success-bg: #0c3d38;
   --error: #ff9caa;
@@ -145,14 +149,14 @@ td,
 }
 h1 {
   font-size: 30px;
-  letter-spacing: -0.035em;
+  letter-spacing: -0.025em;
   line-height: 1.2;
-  font-weight: 680;
+  font-weight: 720;
 }
 h2 {
   font-size: 16px;
   letter-spacing: -0.02em;
-  font-weight: 640;
+  font-weight: 680;
 }
 h3 {
   font-size: 14px;
@@ -186,7 +190,7 @@ p,
 .brand {
   font-size: 18px;
   letter-spacing: -0.03em;
-  font-weight: 680;
+  font-weight: 720;
   gap: 10px;
   white-space: nowrap;
 }
@@ -262,11 +266,20 @@ nav [aria-current]::after {
   color: white;
   padding: 11px 20px;
   font-size: 14px;
+  font-weight: 660;
   border: 0;
   min-height: 44px;
 }
 .primary:hover {
   background: var(--primary-hover);
+}
+.primary:active {
+  background: #084474;
+}
+.primary[aria-disabled="true"] {
+  background: var(--subtle);
+  color: var(--muted);
+  box-shadow: inset 0 0 0 1px var(--control);
 }
 .primary svg {
   width: 16px;
@@ -274,45 +287,42 @@ nav [aria-current]::after {
 .layout {
   display: grid;
   grid-template-columns: 248px minmax(0, 1fr);
-  gap: 32px;
-  margin-block: 32px;
-}
-aside {
-  border-right: 1px solid var(--line);
-  padding-right: 23px;
+  gap: 24px;
+  margin-block: 24px;
 }
 .card,
-.assessment {
+.assessment,
+.scenario-list {
   border: 1px solid var(--line);
-  border-radius: 10px;
+  border-radius: 8px;
   background: var(--panel);
 }
+.scenario-list {
+  padding: 0 10px 10px;
+}
 .scenario-list header {
-  margin: 0 8px 24px;
-  min-height: 36px;
+  margin: 0 6px 16px;
+  min-height: 58px;
+  border-bottom: 1px solid var(--line);
 }
 .scenario-list h2 {
   font-size: 18px;
 }
-.count,
-.format {
+.count {
   border-radius: 4px;
   font: 530 12px/1.6 var(--mono);
-  color: var(--muted);
-  background: var(--subtle);
-  padding: 1px 6px;
-}
-.count {
+  padding: 1px 7px;
   margin-left: auto;
-  background: var(--line);
-  color: var(--body);
+  background: var(--selected);
+  color: var(--action);
 }
 .scenario-list h3 {
   text-transform: uppercase;
-  letter-spacing: 1.1px;
+  letter-spacing: 0.65px;
+  font-weight: 680;
   color: var(--muted);
-  font-size: 11px;
-  padding: 0 9px 8px;
+  font-size: 12px;
+  padding: 0 9px 6px;
 }
 .scenario-list button {
   width: 100%;
@@ -327,13 +337,13 @@ aside {
   color: var(--action);
   background: var(--selected);
   font-weight: 650;
+  box-shadow: inset 3px 0 var(--action);
 }
 .scenario-list button svg:nth-child(2) {
   margin-left: auto;
   width: 16px;
 }
-.group + .group,
-.note {
+.group + .group {
   border-top: 1px solid var(--line);
   margin-top: 18px;
   padding-top: 20px;
@@ -343,7 +353,7 @@ aside {
   gap: 9px;
   font-size: 13px;
   line-height: 1.6;
-  padding-inline: 8px;
+  padding: 14px 10px;
 }
 .note svg {
   margin-top: 2px;
@@ -356,7 +366,7 @@ aside {
   grid-template-columns: minmax(0, 1fr) auto;
   align-items: center;
   gap: 7px 14px;
-  margin-bottom: 18px;
+  margin-bottom: 14px;
 }
 .hero h1 {
   width: fit-content;
@@ -373,10 +383,13 @@ aside {
   width: 16px;
 }
 .route code {
-  font-size: 12.5px;
+  font-size: 13px;
 }
 .route b {
   color: var(--action);
+  background: var(--selected);
+  padding: 1px 5px;
+  border-radius: 4px;
   font-weight: 700;
 }
 .hero .primary {
@@ -395,13 +408,16 @@ aside {
 }
 .export-run {
   color: var(--action);
+  border: 0;
+  background: none;
   text-decoration: none;
 }
 .export-run:hover {
+  text-decoration: underline;
   background: var(--selected);
 }
 .summary {
-  margin-bottom: 14px;
+  margin-bottom: 10px;
   justify-content: space-between;
 }
 .summary-status {
@@ -412,11 +428,9 @@ aside {
 .summary-status svg {
   width: 16px;
 }
-.summary-status strong {
-  gap: 6px;
-  padding: 4px 9px;
-  border-radius: 5px;
-  font-weight: 640;
+.summary-status span:first-child {
+  font-weight: 660;
+  color: var(--foreground);
 }
 .summary-status span + span {
   border-left: 1px solid var(--control);
@@ -439,39 +453,64 @@ aside {
   background: var(--error-bg);
 }
 .verdict {
-  padding: 16px 20px;
+  padding: 14px 20px;
   display: flex;
-  gap: 11px;
-  border-radius: 9px 9px 0 0;
+  gap: 20px;
+  align-items: center;
+  border-radius: 7px 7px 0 0;
+}
+.verdict strong {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-weight: 700;
+  flex-shrink: 0;
 }
 .verdict svg {
-  width: 21px;
-  height: 21px;
-  margin-top: 2px;
+  width: 22px;
+  height: 22px;
+}
+.verdict > div {
+  border-left: 1px solid color-mix(in srgb, currentColor 35%, transparent);
+  padding-left: 20px;
+}
+.verdict h2 {
+  font-size: 18px;
+  color: var(--foreground);
 }
 .verdict p {
   color: var(--body);
-  margin-top: 3px;
-  font-size: 14px;
+  margin-top: 2px;
 }
-.checks {
-  overflow: hidden;
-  border-radius: 0 0 9px 9px;
-}
-.fixture-note {
+.report-notes:not(:empty) {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr));
+  background: var(--info-bg);
+  color: var(--info);
+  padding: 12px 20px;
+  gap: 12px 24px;
+  border-radius: 0 0 7px 7px;
   border-top: 1px solid var(--line);
-  padding: 11px 20px;
+}
+.report-notes h3,
+.responses h3,
+.responses h3 span {
   display: flex;
-  gap: 9px;
+  gap: 7px;
   align-items: center;
+}
+.report-notes p {
   font-size: 13px;
-  color: var(--body);
+  color: inherit;
+  margin-top: 3px;
+  margin-left: 25px;
 }
-.fixture-note svg {
-  color: var(--action);
+.report-notes code {
+  font-weight: 620;
 }
-.fixture-note code {
-  font-weight: 600;
+.verify-command {
+  display: block;
+  user-select: all;
 }
 .checks .muted {
   margin-left: auto;
@@ -480,7 +519,7 @@ aside {
 .timeline header,
 .checks header,
 .inspector header {
-  height: 49px;
+  min-height: 48px;
   padding: 0 20px;
 }
 .timeline header svg,
@@ -497,7 +536,7 @@ table {
 th,
 td {
   border-top: 1px solid var(--line);
-  padding: 11px 20px;
+  padding: 10px 20px;
   font-weight: 530;
 }
 thead th {
@@ -513,7 +552,7 @@ th div {
   gap: 9px;
 }
 td {
-  font-size: 13px;
+  font-size: 14px;
   font-weight: 460;
 }
 .mismatch th,
@@ -565,7 +604,7 @@ td.negative {
 }
 .timeline button[aria-pressed="true"] {
   background: var(--selected);
-  border-color: var(--selected-line);
+  border-color: var(--action);
 }
 .node {
   width: 30px;
@@ -599,20 +638,37 @@ td.negative {
 }
 .inspector {
   min-width: 0;
-  padding: 0 20px 16px;
+  padding: 16px 20px;
 }
 .inspector header {
-  padding: 0;
+  min-height: 42px;
+  padding: 0 8px 0 16px;
+  background: var(--code-bar);
+  color: white;
+  border-radius: 6px 6px 0 0;
+  --ring: var(--mint);
+}
+.inspector h2 {
+  font-size: 14px;
 }
 .format {
-  font-size: 11px;
-  letter-spacing: 0.3px;
+  font: 540 12px var(--mono);
+  color: #a4d5ff;
 }
 .copy {
   margin-left: auto;
   padding: 8px;
   font-size: 12px;
-  color: var(--muted);
+  gap: 6px;
+  color: #dfeefb;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.copy:focus-visible {
+  outline-offset: -2px;
+}
+.copy:hover {
+  background: var(--code);
 }
 .copy svg {
   width: 16px;
@@ -621,10 +677,10 @@ td.negative {
 pre {
   background: var(--code);
   color: #dfeefb;
-  border-radius: 6px;
-  padding: 14px 16px;
-  font-size: 13px;
-  line-height: 1.75;
+  border-radius: 0 0 6px 6px;
+  padding: 12px 16px;
+  font-size: 14px;
+  line-height: 1.6;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
@@ -665,7 +721,7 @@ dt {
   font-size: 12px;
 }
 dd {
-  font: 510 12px var(--mono);
+  font: 530 13px var(--mono);
 }
 .empty {
   text-align: center;
@@ -695,8 +751,9 @@ dialog {
   color: var(--foreground);
   background: var(--panel);
   border: 0;
-  border-radius: 12px;
-  width: min(914px, 94vw);
+  border-radius: 8px;
+  width: min(960px, 94vw);
+  max-width: 94vw;
   max-height: 92dvh;
   box-shadow: 0 20px 85px #03152444;
   padding: 0;
@@ -706,7 +763,7 @@ dialog::backdrop {
   background: #04182799;
 }
 .dialog-content {
-  padding: 26px;
+  padding: 24px;
 }
 .dialog-content > header {
   justify-content: space-between;
@@ -748,12 +805,15 @@ dialog:has(.guide) {
 .responses .inspector {
   padding: 0;
 }
-.responses h2 {
-  font-size: 13px;
-  font-weight: 530;
+.responses h3 {
+  flex-wrap: wrap;
+  margin-bottom: 10px;
+  font-size: 16px;
 }
-.responses header {
-  height: 40px;
+.responses h3 span {
+  margin-left: auto;
+  font-size: 13px;
+  font-weight: 620;
 }
 .history {
   display: block;
@@ -841,8 +901,9 @@ dialog:has(.guide) {
     grid-template-columns: 214px minmax(0, 1fr);
     gap: 22px;
   }
-  aside {
-    padding-right: 14px;
+  .scenario-list button {
+    gap: 7px;
+    font-size: 13px;
   }
   .trace {
     grid-template-columns: 280px minmax(0, 1fr);
@@ -857,7 +918,7 @@ dialog:has(.guide) {
     font-size: 13px;
   }
   .inspector {
-    padding: 0 14px 14px;
+    padding: 14px;
   }
   .report-actions {
     gap: 6px;
@@ -878,10 +939,6 @@ dialog:has(.guide) {
   .layout {
     display: block;
     margin-block: 20px;
-  }
-  aside {
-    border: 0;
-    padding: 0;
   }
   .picker {
     display: flex;
@@ -1010,7 +1067,7 @@ dialog:has(.guide) {
     gap: 6px;
   }
   .route code {
-    font-size: 11.5px;
+    font-size: 12px;
   }
   h1 {
     font-size: 24px;
@@ -1020,8 +1077,17 @@ dialog:has(.guide) {
     gap: 10px;
   }
   .verdict {
-    padding: 13px 14px;
-    gap: 9px;
+    display: block;
+    padding: 12px 14px;
+  }
+  .verdict strong {
+    font-size: 13px;
+    gap: 6px;
+    margin-bottom: 3px;
+  }
+  .verdict > div {
+    border: 0;
+    padding: 0;
   }
   .verdict p {
     font-size: 13.5px;
@@ -1040,13 +1106,17 @@ dialog:has(.guide) {
   .number {
     margin-right: 10px;
   }
-  .inspector header,
   .timeline header,
   .checks header {
-    height: 46px;
+    min-height: 44px;
   }
-  .fixture-note {
-    padding: 10px 14px;
+  .report-notes:not(:empty) {
+    padding: 12px 14px;
+  }
+  .report-notes p {
+    margin-left: 0;
+  }
+  .verify-command {
     font-size: 12px;
   }
   .checks header {
@@ -1056,7 +1126,7 @@ dialog:has(.guide) {
     gap: 8px;
   }
   .summary {
-    gap: 12px;
+    gap: 6px;
   }
 }
 @media (max-width: 580px) {
@@ -1094,7 +1164,7 @@ dialog:has(.guide) {
     margin-bottom: 12px;
   }
   .summary {
-    margin-bottom: 12px;
+    margin-bottom: 8px;
   }
   .checks th:first-child {
     width: 34%;
@@ -1142,9 +1212,6 @@ dialog:has(.guide) {
   .summary-status span svg {
     display: none;
   }
-  .summary-status strong {
-    padding-inline: 6px;
-  }
   .report-actions > * {
     padding-inline: 5px;
     gap: 5px;
@@ -1162,15 +1229,20 @@ dialog:has(.guide) {
     height: 18px;
   }
   .checks header {
-    height: 40px;
+    min-height: 38px;
+    padding-inline: 8px;
+    gap: 5px;
+  }
+  .verify-command {
+    text-wrap: balance;
   }
   th,
   td {
-    font-size: 11.5px;
+    font-size: 12px;
     padding: 8px 6px;
   }
   .step small {
-    font-size: 11px;
+    font-size: 12px;
   }
   .dialog-content {
     padding: 12px;
@@ -1199,10 +1271,9 @@ dialog:has(.guide) {
   .trace {
     margin-top: 14px;
   }
-  .inspector header,
   .timeline header,
   .checks header {
-    height: 44px;
+    min-height: 44px;
   }
   th,
   td {

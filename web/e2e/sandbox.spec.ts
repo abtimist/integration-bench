@@ -42,6 +42,12 @@ test("healthy and rate-limited writes from the sandbox", async ({ page }) => {
     "201 Created",
   );
   await expect(dialog.locator("pre").first()).toContainText("ct_0142");
+  await expect(
+    dialog.getByRole("heading", { name: "Healthy baseline Passed" }),
+  ).toBeVisible();
+  await expect(
+    dialog.getByRole("heading", { name: "Rate limited Failed" }),
+  ).toBeVisible();
   await page.keyboard.press("Escape");
   await expect(button("Compare baseline")).toBeFocused();
   expect(external).toEqual([]);
@@ -290,6 +296,8 @@ for (const width of [1280, 320]) {
       const link = page.getByRole("link", { name: "Export run" });
       await expect(page.getByText("Sample run")).toBeVisible();
       await expect(link).toHaveCount(0);
+      const verify = page.getByRole("heading", { name: "Verify offline" });
+      await expect(verify).toHaveCount(0);
       const pending = page.waitForResponse(
         (r) => r.url().endsWith("/api/runs") && r.request().method() === "POST",
       );
@@ -313,6 +321,14 @@ for (const width of [1280, 320]) {
       await link.press("Enter");
       const file = await downloading;
       expect(file.suggestedFilename()).toBe("bench-run-" + run.id + ".json");
+      await expect(verify).toBeVisible();
+      await expect(
+        page.getByText("./bin/bench verify < " + file.suggestedFilename()),
+      ).toBeVisible();
+      await expect(
+        page.getByText(/A match means the replay reproduced this failure/),
+      ).toBeVisible();
+      await expect(page.getByText("Workflow failed")).toBeVisible();
       const saved = JSON.parse(await readFile(await file.path(), "utf8"));
       expect(saved.report).toEqual(run);
       expect(saved.snapshot.scenario.id).toBe("rate-limit");
