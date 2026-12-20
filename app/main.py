@@ -3,7 +3,7 @@ import os
 from pathlib import Path
 from typing import Annotated
 
-from fastapi import FastAPI, Header, HTTPException, Query
+from fastapi import Depends, FastAPI, Header, HTTPException, Query, Request
 from fastapi import Path as PathParam
 from fastapi.responses import JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
@@ -19,6 +19,15 @@ RunId = Annotated[int, PathParam(gt=0, lt=2**63)]
 class Selection(BaseModel):
     model_config = ConfigDict(extra="forbid")
     scenario: str
+
+
+async def check_write_origin(request: Request) -> None:
+    """Check browser metadata on saves. Local API clients may omit both headers."""
+    origins = request.headers.getlist("origin")
+    sites = request.headers.getlist("sec-fetch-site")
+    expected = f"{request.url.scheme}://{request.url.netloc.lower()}"
+    if (origins and origins != [expected]) or (sites and sites != ["same-origin"]):
+        raise HTTPException(403, "Save runs from the Integration Bench origin")
 
 
 def create_app(database: Path) -> FastAPI:
@@ -45,7 +54,7 @@ def create_app(database: Path) -> FastAPI:
             )
         return {"scenarios": items, "sample": execute(snapshot("rate-limit"))}
 
-    @api.post("/api/runs", status_code=201)
+    @api.post("/api/runs", status_code=201, dependencies=[Depends(check_write_origin)])
     def run(selection: Selection):
         if selection.scenario not in catalog():
             raise HTTPException(404, "Unknown scenario")
@@ -96,7 +105,11 @@ def create_app(database: Path) -> FastAPI:
             },
         )
 
-    @api.post("/api/runs/{run_id}/rerun", status_code=201)
+    @api.post(
+        "/api/runs/{run_id}/rerun",
+        status_code=201,
+        dependencies=[Depends(check_write_origin)],
+    )
     def rerun(
         run_id: RunId,
         idempotency_key: Annotated[UUID4 | None, Header()] = None,
