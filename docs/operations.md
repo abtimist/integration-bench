@@ -4,6 +4,12 @@ Use this with the [standard Compose installation](../README.md#run-locally), Bas
 
 **Rollback restores the backup point.** Writes made after the backup stay in the upgraded volume. They will be absent from the restored service. Keep the two histories separate. They can reuse run IDs, and there is no automatic merge. Never start the old application on the upgraded volume. Avoid `docker compose down -v` throughout.
 
+## When a save returns HTTP 413
+
+`POST /api/runs` accepts a JSON selection of up to **1,024 bytes** including whitespace. The limit is fixed in [the route](../app/main.py) for both Compose and local development. It requires no configuration. A larger body returns 413 before JSON parsing and creates no history entry. Use the status code to detect this response. The pinned server can return `Content Too Large` as plain text or as the JSON `detail` value.
+
+Send only the scenario ID, for example `{"scenario":"healthy"}`. To rerun an existing record, use `POST /api/runs/{id}/rerun` with an empty body and the [optional retry header](../README.md#recover-a-saved-rerun). For an exported file, use [the offline CLI](../README.md#share-a-failure-and-replay-it-offline). Its separate input limit remains 32 KiB.
+
 ## Prepare the next image
 
 Use a second clean checkout at the commit you intend to install. From that checkout, build under a separate tag while the original service is still available. If your builder needs the [proxy option](../README.md#run-locally), add the same `--secret` flag before the final dot.

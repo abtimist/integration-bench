@@ -24,6 +24,8 @@ Compose binds only to the loopback interface. One non-root container serves the 
 
 Save and rerun from the same origin as the app. Both writes check `Origin` and `Sec-Fetch-Site` when present. Local API clients can omit both. The service remains unauthenticated. Keep it on a trusted machine with synthetic data only. See the [defensive review and handoff checklist](docs/defensive-review.md).
 
+For `POST /api/runs`, send just the scenario selection, for example `{"scenario":"rate-limit"}`. The fixed body limit is **1,024 bytes** including JSON whitespace. Larger selections return [HTTP 413](docs/operations.md#when-a-save-returns-http-413) before JSON parsing. A saved rerun needs no body.
+
 **Changing versions?** [Back up, upgrade and roll back](docs/operations.md) with a checked SQLite snapshot and the original image. Restoring a backup leaves later writes in the upgraded volume.
 
 Builds download dependencies. The running application uses same-origin assets, bundled fonts and local API calls. A build behind a corporate TLS proxy can optionally mount its public CA at build time with `docker build --secret id=build_ca,src=/path/to/ca.crt -t integration-bench-bench .`, then use `docker compose up --no-build -d --wait` from the default checkout directory.

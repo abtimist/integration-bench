@@ -54,7 +54,12 @@ def create_app(database: Path) -> FastAPI:
             )
         return {"scenarios": items, "sample": execute(snapshot("rate-limit"))}
 
-    @api.post("/api/runs", status_code=201, dependencies=[Depends(check_write_origin)])
+    @api.post(
+        "/api/runs",
+        status_code=201,
+        dependencies=[Depends(check_write_origin)],
+        max_body_size=1024,
+    )
     def run(selection: Selection):
         if selection.scenario not in catalog():
             raise HTTPException(404, "Unknown scenario")
