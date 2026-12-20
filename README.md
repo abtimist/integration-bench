@@ -103,6 +103,14 @@ Both `verify` and `replay` use the saved snapshot, accept at most 32 KiB on stdi
 4. Run **Duplicate delivery** and select each receipt. The event ID repeats, the write count stays at one and both deliveries are acknowledged. **Delayed delivery** isolates a different issue. Processing succeeds after the delivery window.
 5. Reload, open **Run history**, select the original failure and choose **Rerun**. The original stays intact. The new run records its parent and uses the saved input, fault and baseline.
 
+### Recover a saved rerun
+
+If the local request fails or the browser waits eight active seconds without confirmation, choose **Retry rerun**. You’ll get the child already saved for that attempt, or a new child if nothing was saved. The original report and export stay unchanged. After confirmation, reopen the original and choose **Rerun** for a separate attempt.
+
+The browser keeps a pending request ID in the current tab’s session storage. After a reload, reopen the same parent in **Run history** to retry. If storage is blocked, retry before leaving the page. If you’ve closed the tab, check history for a saved child first.
+
+For API clients, send a UUIDv4 in the optional `Idempotency-Key` header on `POST /api/runs/{id}/rerun`. Reuse it for retries of the same parent. SQLite saves the request ID and child link in the same transaction as the run. Overlapping requests can compute the simulation twice but save one child. A new key or an omitted header starts a fresh rerun.
+
 ### On a phone
 
 Choose a scenario from the menu. Failed checks appear first, above the timeline. Tap a timeline event to inspect its JSON below. **Run history** opens saved results and **Rerun** uses the saved input. The theme button in the header remembers your choice in this browser when local storage is available.

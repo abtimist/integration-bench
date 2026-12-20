@@ -592,3 +592,121 @@ test("History skips expected failures and focuses the first older run", async ({
   await expect(older).toBeInViewport({ ratio: 1 });
   await expect(older).toHaveCSS("outline-style", "solid");
 });
+
+for (const width of [1366, 320]) {
+  test(
+    "Retry a saved rerun after a lost response at " + width,
+    async ({ page }) => {
+      await page.setViewportSize({ width, height: width === 320 ? 568 : 768 });
+      const button = (name: string | RegExp) =>
+        page.getByRole("button", { name });
+      await page.goto("/");
+      const saving = page.waitForResponse(
+        (r) => r.url().endsWith("/api/runs") && r.request().method() === "POST",
+      );
+      await button("Run scenario").click();
+      const parent = await (await saving).json();
+      const path = "/api/runs/" + parent.id;
+      const original = await (
+        await page.request.get(path + "/evidence")
+      ).body();
+      const reopen = async () => {
+        await page.reload();
+        await button("Run history").click();
+        await button(new RegExp("^#" + parent.id + "\\b")).press("Enter");
+        await expect(
+          page.getByRole("heading", { name: "Rate limited" }),
+        ).toBeFocused();
+      };
+      const children = async () => {
+        const { items } = await (await page.request.get("/api/runs")).json();
+        return items
+          .filter((r: { parent: number }) => r.parent === parent.id)
+          .map((r: { id: number }) => r.id);
+      };
+      await reopen();
+      const again = button("Rerun #" + parent.id);
+      const retry = button("Retry rerun #" + parent.id);
+      const routePath = "**" + path + "/rerun";
+      const keys: string[] = [];
+      page.on("request", (r) => {
+        if (r.url().endsWith(path + "/rerun"))
+          keys.push(r.headers()["idempotency-key"]);
+      });
+
+      // Drop the request before FastAPI or return an explicit service error.
+      await page.route(
+        routePath,
+        (r) => (width === 320 ? r.fulfill({ status: 503 }) : r.abort("failed")),
+        { times: 1 },
+      );
+      await again.press("Enter");
+      await expect(retry).toBeFocused();
+      await expect(page.getByRole("alert")).toContainText("Retry");
+      expect(await children()).toEqual([]);
+
+      // Save the child first, then hide its response from the browser.
+      let release!: () => void;
+      const gate = new Promise<void>((resolve) => {
+        release = resolve;
+      });
+      let saved!: number;
+      await page.route(
+        routePath,
+        async (route) => {
+          const response = await route.fetch();
+          expect(response.status()).toBe(201);
+          const child = await response.json();
+          expect(child.parent).toBe(parent.id);
+          saved = child.id;
+          await gate;
+          await route.abort("failed");
+        },
+        { times: 1 },
+      );
+      await page.keyboard.press("Enter");
+      const busy = button("Rerunning #" + parent.id + "…");
+      await expect(busy).toBeFocused();
+      await expect(busy).toBeDisabled();
+      await page.keyboard.press("Enter");
+      await page.keyboard.press("Space");
+      await expect.poll(children).toEqual([parent.id + 1]);
+      expect(keys).toHaveLength(2);
+      expect(keys[0]).toBeTruthy();
+      expect(keys[1]).toBe(keys[0]);
+      // Exercise the actual browser timeout on the narrow path.
+      if (width !== 320) release();
+      await expect(retry).toBeFocused({ timeout: 12000 });
+      release();
+      await expect(retry).toBeInViewport({ ratio: 1 });
+      await expect(page.getByRole("alert")).toContainText(
+        "without saving it twice",
+      );
+      if (width === 320) await reopen();
+      await retry.press("Enter");
+      await expect(button("Rerun #" + saved)).toBeFocused();
+      await expect(
+        page.getByText("Run #" + saved + " · Rerun of #" + parent.id),
+      ).toBeVisible();
+      await expect(page.getByRole("alert")).toHaveCount(0);
+      expect(keys[2]).toBe(keys[0]);
+      expect(await children()).toEqual([saved]);
+
+      await reopen();
+      await again.press("Enter");
+      await expect(button("Rerun #" + (saved + 1))).toBeFocused();
+      expect(keys[3]).toBeTruthy();
+      expect(keys[3]).not.toBe(keys[0]);
+      expect(await children()).toEqual([saved + 1, saved]);
+      expect(await (await page.request.get(path + "/evidence")).body()).toEqual(
+        original,
+      );
+      expect(await (await page.request.get(path)).json()).toEqual(parent);
+      expect(
+        await page.evaluate(
+          () => document.documentElement.scrollWidth - innerWidth,
+        ),
+      ).toBe(0);
+    },
+  );
+}

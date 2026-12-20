@@ -47,17 +47,59 @@ class History:
                 id INTEGER PRIMARY KEY, created TEXT NOT NULL,
                 spec TEXT NOT NULL, report TEXT NOT NULL, parent INTEGER REFERENCES runs(id)
             )""")
+            db.execute("""CREATE TABLE IF NOT EXISTS rerun_requests (
+                parent INTEGER NOT NULL REFERENCES runs(id),
+                request_id TEXT NOT NULL,
+                child INTEGER NOT NULL UNIQUE REFERENCES runs(id),
+                PRIMARY KEY (parent, request_id)
+            )""")
 
-    def record(self, spec: dict, parent: int | None = None) -> dict:
-        report = execute(spec)
-        created = datetime.now(UTC).isoformat()
+    def record(
+        self, spec: dict, parent: int | None = None, request_id: str | None = None
+    ) -> dict:
         with closing(sqlite3.connect(self.path)) as db, db:
             db.execute("PRAGMA foreign_keys = ON")
+            if request_id is not None:
+                saved = self._previous(db, parent, request_id)
+                if saved is not None:
+                    return saved
+
+            # Run the local simulation outside the write transaction. Racing
+            # retries can both compute a result, but only one can append it.
+            report = execute(spec)
+            if request_id is not None:
+                db.execute("BEGIN IMMEDIATE")
+                saved = self._previous(db, parent, request_id)
+                if saved is not None:
+                    return saved
+            created = datetime.now(UTC).isoformat()
             cursor = db.execute(
                 "INSERT INTO runs (created,spec,report,parent) VALUES (?,?,?,?)",
                 (created, json.dumps(spec), json.dumps(report), parent),
             )
+            if request_id is not None:
+                db.execute(
+                    "INSERT INTO rerun_requests (parent,request_id,child) VALUES (?,?,?)",
+                    (parent, request_id, cursor.lastrowid),
+                )
         return {**report, "id": cursor.lastrowid, "created": created, "parent": parent}
+
+    @staticmethod
+    def _previous(db, parent, request_id) -> dict | None:
+        row = db.execute(
+            """SELECT id,created,report FROM runs JOIN rerun_requests ON id=child
+               WHERE rerun_requests.parent=? AND request_id=?""",
+            (parent, request_id),
+        ).fetchone()
+        if row is None:
+            return None
+        run_id, created, payload = row
+        return {
+            **json.loads(payload),
+            "id": run_id,
+            "created": created,
+            "parent": parent,
+        }
 
     def load(self, run_id: int) -> tuple[dict, dict] | None:
         with closing(sqlite3.connect(self.path)) as db:

@@ -3,11 +3,11 @@ import os
 from pathlib import Path
 from typing import Annotated
 
-from fastapi import FastAPI, HTTPException, Query
+from fastapi import FastAPI, Header, HTTPException, Query
 from fastapi import Path as PathParam
 from fastapi.responses import JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
-from pydantic import BaseModel, ConfigDict
+from pydantic import UUID4, BaseModel, ConfigDict
 
 from .history import History
 from .runner import MAX_INPUT, EngineError, catalog, execute, snapshot
@@ -97,9 +97,14 @@ def create_app(database: Path) -> FastAPI:
         )
 
     @api.post("/api/runs/{run_id}/rerun", status_code=201)
-    def rerun(run_id: RunId):
+    def rerun(
+        run_id: RunId,
+        idempotency_key: Annotated[UUID4 | None, Header()] = None,
+    ):
         spec, _ = replayable(run_id)
-        return history.record(spec, run_id)
+        return history.record(
+            spec, run_id, str(idempotency_key) if idempotency_key else None
+        )
 
     if DIST.is_dir():
         api.mount("/", StaticFiles(directory=DIST, html=True))

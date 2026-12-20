@@ -26,6 +26,7 @@ import "@fontsource-variable/jetbrains-mono";
 import "./style.css";
 import History from "./History";
 import { api } from "./api";
+import { pendingRerun, rerun } from "./rerun";
 import ReportView, { Modal } from "./Report";
 import type { Catalog, Report, Scenario } from "./types";
 
@@ -154,7 +155,7 @@ function Bench({ catalog }: { catalog: Catalog }) {
     setSelected(run.scenario);
     setReport(run);
     setDifference(difference);
-    setError(false);
+    setError(Boolean(pendingRerun(run)));
   }
   function choose(id: string) {
     if (id === selected) return;
@@ -170,9 +171,7 @@ function Bench({ catalog }: { catalog: Catalog }) {
     try {
       setReport(
         report?.id
-          ? await api<Report>("runs/" + report.id + "/rerun", {
-              method: "POST",
-            })
+          ? await rerun(report)
           : await api<Report>("runs", {
               method: "POST",
               headers: { "Content-Type": "application/json" },
@@ -273,8 +272,10 @@ function Bench({ catalog }: { catalog: Catalog }) {
           />
           <span role="status" className="sr">
             {busy
-              ? "Running scenario"
-              : report?.id
+              ? report?.id
+                ? "Rerunning #" + report.id
+                : "Running scenario"
+              : report?.id && !error
                 ? "Run " +
                   report.id +
                   ". " +
@@ -299,15 +300,19 @@ function Bench({ catalog }: { catalog: Catalog }) {
               <button className="primary" aria-disabled={busy} onClick={run}>
                 {report?.id ? <RotateCcw /> : <Play fill="currentColor" />}
                 {busy
-                  ? "Running…"
+                  ? report?.id
+                    ? "Rerunning #" + report.id + "…"
+                    : "Running…"
                   : report?.id
-                    ? "Rerun #" + report.id
+                    ? (error ? "Retry rerun #" : "Rerun #") + report.id
                     : "Run scenario"}
               </button>
             </div>
             {error && (
               <p role="alert">
-                Couldn’t finish the run. Check the local service and try again.
+                {report?.id
+                  ? "Couldn’t confirm the rerun. Retry to get the result without saving it twice. The original is unchanged."
+                  : "Couldn’t finish the run. Check the local service and try again."}
               </p>
             )}
             {report ? (
