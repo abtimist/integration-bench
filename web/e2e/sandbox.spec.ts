@@ -877,3 +877,26 @@ test("Retry opens the same run and keeps the cursor of a failed older page", asy
     page.getByRole("heading", { name: "Healthy sync" }),
   ).toBeFocused();
 });
+
+test("A local save limit offers a retry distinct from the simulated HTTP 429", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 320, height: 568 });
+  await page.goto("/");
+  const run = page.getByRole("button", { name: "Run scenario" });
+  await page.route(
+    "**/api/runs",
+    (r) => r.fulfill({ status: 429, headers: { "Retry-After": "1" } }),
+    { times: 1 },
+  );
+  await run.press("Enter");
+  await expect(page.getByRole("alert")).toContainText("Local save limit");
+  await expect(page.getByRole("alert")).toContainText("1 second");
+  await expect(run).toBeFocused();
+  await run.press("Enter");
+  await expect(page.getByRole("button", { name: /^Rerun #/ })).toBeVisible();
+  await expect(page.getByRole("alert")).toHaveCount(0);
+  await expect(
+    page.getByRole("row", { name: /Failed HTTP status/ }),
+  ).toContainText("429 Too Many Requests");
+});

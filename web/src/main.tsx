@@ -25,6 +25,7 @@ import "@fontsource-variable/inter";
 import "@fontsource-variable/jetbrains-mono";
 import "./style.css";
 import History from "./History";
+import { SaveLimit } from "./api";
 import { remember, resume } from "./resume";
 import { pendingSave, saveRun } from "./save";
 import ReportView, { Modal } from "./Report";
@@ -155,7 +156,7 @@ function Bench({ initial }: { initial: Initial }) {
       });
   }, [history, filtered, selected, report, step, missing]);
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState(() =>
+  const [error, setError] = useState<boolean | SaveLimit>(() =>
     Boolean(pendingSave(report?.id ? report : selected)),
   );
   const scenario = catalog.scenarios.find((s) => s.id === selected);
@@ -197,8 +198,8 @@ function Bench({ initial }: { initial: Initial }) {
       setMissing(false);
       setStep(undefined);
       setDifference(null);
-    } catch {
-      setError(true);
+    } catch (cause) {
+      setError(cause instanceof SaveLimit ? cause : true);
     } finally {
       setBusy(false);
     }
@@ -344,9 +345,11 @@ function Bench({ initial }: { initial: Initial }) {
             )}
             {error && (
               <p role="alert">
-                {report?.id
-                  ? "Couldn’t confirm the rerun. Retry to get the result without saving it twice. The original is unchanged."
-                  : "Couldn’t confirm the save. Choose Run scenario to try again without saving twice."}
+                {error instanceof SaveLimit
+                  ? error.message
+                  : report?.id
+                    ? "Couldn’t confirm the rerun. Retry to get the result without saving it twice. The original is unchanged."
+                    : "Couldn’t confirm the save. Choose Run scenario to try again without saving twice."}
               </p>
             )}
             {report ? (

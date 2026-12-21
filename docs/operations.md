@@ -12,6 +12,8 @@ Send only the scenario ID, for example `{"scenario":"healthy"}`. To rerun an exi
 
 ## Local API and browser defaults
 
+The single local server shares a rolling budget of **120 save attempts in 60 seconds** across first saves, retries and reruns. The default allows two requests per second sustained for a minute, well above a manual walkthrough. The counter resets on restart. It does not coordinate multiple workers. A local **HTTP 429** means wait for the indicated `Retry-After` seconds, then retry with the same request ID. History and exports stay available. The synthetic CRM 429 is part of a normal **HTTP 201** save and has its own simulated retry delay.
+
 A nonempty rerun body returns 422. Submit only the saved ID in the path and optional request ID in the header. Validation errors identify the part to correct and omit the submitted values. The image and documented Uvicorn commands turn off access logging to keep paths and query strings out of routine logs. Runtime failures can still produce server logs. Keep those local.
 
 FastAPI serves the built page with a same-origin resource policy, blocked framing, MIME sniffing disabled and no referrer. API responses request no caching. Vite serves its own development page. Keep the service on loopback with one trusted operator. These controls provide no login or per-user separation.

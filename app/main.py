@@ -1,7 +1,11 @@
 import json
 import os
 import sqlite3
+from collections import deque
+from math import ceil
 from pathlib import Path
+from threading import Lock
+from time import monotonic
 from typing import Annotated
 
 from fastapi import Depends, FastAPI, Header, HTTPException, Query, Request
@@ -16,6 +20,8 @@ from .runner import MAX_INPUT, EngineError, catalog, execute, snapshot
 
 DIST = Path(__file__).resolve().parents[1] / "web" / "dist"
 MAX_SELECTION_BYTES = 1024
+WRITE_ATTEMPTS = 120
+WINDOW_SECONDS = 60
 RunId = Annotated[int, PathParam(gt=0, le=MAX_ID)]
 
 
@@ -43,6 +49,23 @@ async def empty_rerun(request: Request) -> None:
 def create_app(database: Path) -> FastAPI:
     api = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
     history = History(database)
+    attempts: deque[float] = deque()
+    budget_lock = Lock()
+
+    async def limit_saves() -> None:
+        # One operator, one local process. Reads and exports stay available.
+        with budget_lock:
+            now = monotonic()
+            while attempts and attempts[0] <= now - WINDOW_SECONDS:
+                attempts.popleft()
+            if len(attempts) >= WRITE_ATTEMPTS:
+                wait = max(1, ceil(WINDOW_SECONDS - (now - attempts[0])))
+                raise HTTPException(
+                    429,
+                    "Local save limit reached. Wait before retrying.",
+                    headers={"Retry-After": str(wait)},
+                )
+            attempts.append(now)
 
     @api.middleware("http")
     async def response_policy(request: Request, call_next):
@@ -118,7 +141,7 @@ def create_app(database: Path) -> FastAPI:
     @api.post(
         "/api/runs",
         status_code=201,
-        dependencies=[Depends(check_write_origin)],
+        dependencies=[Depends(check_write_origin), Depends(limit_saves)],
         max_body_size=MAX_SELECTION_BYTES,
     )
     def run(
@@ -188,7 +211,11 @@ def create_app(database: Path) -> FastAPI:
     @api.post(
         "/api/runs/{run_id}/rerun",
         status_code=201,
-        dependencies=[Depends(check_write_origin), Depends(empty_rerun)],
+        dependencies=[
+            Depends(check_write_origin),
+            Depends(empty_rerun),
+            Depends(limit_saves),
+        ],
     )
     def rerun(
         run_id: RunId,

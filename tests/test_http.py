@@ -41,3 +41,35 @@ def test_selection_errors_omit_values_and_rerun_requires_no_body(client):
     assert len(client.get("/api/runs").json()["items"]) == 1
     assert client.post("/api/runs/1/rerun").json()["parent"] == 1
     assert client.get("/api/runs/1/evidence").content == original
+
+
+def test_write_limit_is_shared_but_never_changes_fixture_results(tmp_path, monkeypatch):
+    from uuid import uuid4
+
+    from app import main
+
+    now = 10.0
+    monkeypatch.setattr(main, "monotonic", lambda: now)
+    monkeypatch.setattr(main, "WRITE_ATTEMPTS", 2)
+    with TestClient(create_app(tmp_path / "budget.db")) as client:
+        selection = {"scenario": "rate-limit"}
+        saved = client.post("/api/runs", json=selection)
+        assert saved.status_code == 201
+        assert not saved.json()["result"]["passed"]
+        original = client.get("/api/runs/1/evidence").content
+        child = client.post("/api/runs/1/rerun")
+        assert child.json()["parent"] == 1
+        key = {"Idempotency-Key": str(uuid4())}
+        now += main.WINDOW_SECONDS - 0.2
+        paused = client.post("/api/runs", json=selection, headers=key)
+        assert paused.status_code == 429
+        assert paused.headers["retry-after"] == "1"
+        assert "Local save limit" in paused.json()["detail"]
+        assert len(client.get("/api/runs").json()["items"]) == 2
+        assert client.get("/api/runs/1/evidence").content == original
+        now += 0.2
+        for _ in range(2):
+            assert (
+                client.post("/api/runs", json=selection, headers=key).json()["id"] == 3
+            )
+        assert client.post("/api/runs/1/rerun").status_code == 429
