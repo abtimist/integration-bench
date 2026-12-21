@@ -869,6 +869,13 @@ dialog:has(.guide) {
 .entry strong {
   font-weight: 610;
 }
+.entry.unavailable p {
+  grid-column: 2 / -1;
+}
+.entry.unavailable strong {
+  color: var(--error);
+  grid-column: 2 / -1;
+}
 .run-id,
 .entry small {
   font-weight: 470;

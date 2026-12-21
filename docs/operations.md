@@ -163,3 +163,11 @@ Recheck the runs saved after the backup. Writes made in the restored instance st
 The [previous snapshot](https://github.com/abtimist/integration-bench/commit/518ffc6e2f0b09845786801840af1477fb6528bb) stored runs in `runs`. The [next snapshot](https://github.com/abtimist/integration-bench/commit/3d02e19d0dd37f871e2ace6b95f41599d6bb194f) added `rerun_requests` at startup. Both reported SQLite `user_version` 0. The four synthetic reports, parent links and exported files survived the upgrade and the separate restore.
 
 The upgrade saved #5 as a rerun of #1 and #6 as a timeout. The restored copy started at #4 and assigned #5 to a delayed webhook. Switching back to the upgraded volume recovered the original six runs. Compare exports and identify the volume when referring to a run ID across a rollback.
+
+## When a saved run is unreadable
+
+A row labeled **Saved run unreadable** retains its original ID. Other rows remain available. Opening, exporting or retrying an unreadable record returns HTTP 409. It has no reliable workflow verdict, so the unexpected-failures filter omits it. Clear the filter to see affected IDs.
+
+Stop the writer. Keep the original volume intact and use the separate restore procedure above with a checked backup from before the damage. Compare the affected IDs and their exports in the restored instance before relying on that copy. Later writes remain on the original volume. A backup that already contains the damage cannot recover the missing fields.
+
+HTTP 503 with a history storage message means the operation could not access SQLite. Check local disk space, the volume mount and the process's access to that directory. Reuse the pending save ID when retrying.

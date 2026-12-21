@@ -6,13 +6,39 @@ from contextlib import closing
 from datetime import UTC, datetime
 from pathlib import Path
 
-from .runner import execute, expectations
+from .runner import execute, expectations, validate_report
 
 PAGE_SIZE = 12
 
 
 class RequestConflict(Exception):
     """A first-save key already belongs to a different scenario."""
+
+
+class ArchiveError(Exception):
+    """Preserve the original record for recovery from a known good backup."""
+
+
+def decode_saved(spec_json: str, report_json: str) -> tuple[dict, dict]:
+    try:
+        spec, report = json.loads(spec_json), json.loads(report_json)
+        version = spec["version"]
+        if not isinstance(version, int):
+            raise TypeError
+        if version == 1:
+            if not (
+                isinstance(spec["request"], dict)
+                and isinstance(spec["baseline"], dict)
+                and isinstance(spec["deadline_ms"], int)
+            ):
+                raise ValueError
+            validate_report(report, spec["scenario"]["id"])
+        else:
+            validate_report(report, report["scenario"])
+        # Preserve archived field order and optional fields for byte-stable downloads.
+        return spec, report
+    except (KeyError, TypeError, ValueError, RecursionError) as exc:
+        raise ArchiveError() from exc
 
 
 def classify_failure(report: dict) -> tuple[str | None, str | None]:
@@ -103,20 +129,20 @@ class History:
     ) -> dict | None:
         if parent is None:
             row = db.execute(
-                """SELECT id,created,report FROM runs JOIN save_requests ON id=run_id
+                """SELECT id,created,spec,report FROM runs JOIN save_requests ON id=run_id
                    WHERE request_id=?""",
                 (request_id,),
             ).fetchone()
         else:
             row = db.execute(
-                """SELECT id,created,report FROM runs JOIN rerun_requests ON id=child
+                """SELECT id,created,spec,report FROM runs JOIN rerun_requests ON id=child
                    WHERE rerun_requests.parent=? AND request_id=?""",
                 (parent, request_id),
             ).fetchone()
         if row is None:
             return None
-        run_id, created, payload = row
-        report = json.loads(payload)
+        run_id, created, spec, payload = row
+        _, report = decode_saved(spec, payload)
         if report["scenario"] != scenario:
             raise RequestConflict()
         return {
@@ -134,8 +160,9 @@ class History:
         if row is None:
             return None
         created, spec, report, parent = row
-        return json.loads(spec), {
-            **json.loads(report),
+        snapshot, result = decode_saved(spec, report)
+        return snapshot, {
+            **result,
             "id": run_id,
             "created": created,
             "parent": parent,
@@ -146,12 +173,19 @@ class History:
         with closing(sqlite3.connect(self.path)) as db:
             # Scan the ID cursor only to the next matching row beyond this page.
             rows = db.execute(
-                """SELECT id,created,report,parent FROM runs
+                """SELECT id,created,spec,report,parent FROM runs
                    WHERE id < ? ORDER BY id DESC""",
                 (before or 2**63 - 1,),
             )
-            for run_id, created, payload, parent in rows:
-                report = json.loads(payload)
+            for run_id, created, spec, payload, parent in rows:
+                try:
+                    _, report = decode_saved(spec, payload)
+                except ArchiveError:
+                    if not unexpected_only:
+                        if len(items) == PAGE_SIZE:
+                            return {"items": items, "more": True}
+                        items.append({"id": run_id, "unavailable": True})
+                    continue
                 failure, difference = classify_failure(report)
                 if unexpected_only and failure != "unexpected":
                     continue

@@ -134,13 +134,19 @@ def expectations() -> dict[str, Expectation]:
         raise EngineError("Invalid fixture expectations") from exc
 
 
-def execute(spec: dict) -> dict:
-    try:
-        report = Report.model_validate(_invoke(spec), strict=True)
-    except ValidationError as exc:
-        raise EngineError("Invalid report") from exc
-    if report.scenario != spec["scenario"]["id"] or any(
+def validate_report(payload: object, scenario: str) -> Report:
+    """Check the same shape and selected steps on fresh and archived reports."""
+    report = Report.model_validate(payload, strict=True)
+    if report.scenario != scenario or any(
         r.focus >= len(r.steps) for r in (report.result, report.baseline)
     ):
-        raise EngineError("Inconsistent report")
+        raise ValueError("Inconsistent report")
+    return report
+
+
+def execute(spec: dict) -> dict:
+    try:
+        report = validate_report(_invoke(spec), spec["scenario"]["id"])
+    except (ValueError, KeyError, TypeError) as exc:
+        raise EngineError("Invalid report") from exc
     return report.model_dump(exclude_unset=True)

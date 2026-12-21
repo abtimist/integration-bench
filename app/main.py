@@ -1,5 +1,6 @@
 import json
 import os
+import sqlite3
 from pathlib import Path
 from typing import Annotated
 
@@ -9,7 +10,7 @@ from fastapi.responses import JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 from pydantic import UUID4, BaseModel, ConfigDict
 
-from .history import History, RequestConflict
+from .history import ArchiveError, History, RequestConflict
 from .runner import MAX_INPUT, EngineError, catalog, execute, snapshot
 
 DIST = Path(__file__).resolve().parents[1] / "web" / "dist"
@@ -33,6 +34,24 @@ async def check_write_origin(request: Request) -> None:
 def create_app(database: Path) -> FastAPI:
     api = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
     history = History(database)
+
+    @api.exception_handler(ArchiveError)
+    async def archive_failure(request: Request, exc: ArchiveError):
+        return JSONResponse(
+            status_code=409,
+            content={
+                "detail": "Saved run unreadable. Restore a checked backup in a separate volume."
+            },
+        )
+
+    @api.exception_handler(sqlite3.Error)
+    async def storage_failure(request: Request, exc: sqlite3.Error):
+        return JSONResponse(
+            status_code=503,
+            content={
+                "detail": "History storage unavailable. Check the local volume and try again."
+            },
+        )
 
     @api.exception_handler(EngineError)
     async def engine_failure(request, exc):

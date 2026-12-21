@@ -10,6 +10,7 @@ import { api } from "./api";
 import type { Report } from "./types";
 
 type Entry = {
+  unavailable?: false;
   id: number;
   name: string;
   passed: boolean;
@@ -19,14 +20,15 @@ type Entry = {
   failure: "expected" | "unexpected" | null;
   difference: string | null;
 };
-type Page = { items: Entry[]; more: boolean };
+type HistoryRow = Entry | { id: number; unavailable: true };
+type Page = { items: HistoryRow[]; more: boolean };
 
 export default function History({
   onOpen,
 }: {
   onOpen: (run: Report, difference: string | null) => void;
 }) {
-  const [items, setItems] = useState<Entry[]>([]);
+  const [items, setItems] = useState<HistoryRow[]>([]);
   const [more, setMore] = useState(false);
   const [unexpectedOnly, setUnexpectedOnly] = useState(false);
   const [busy, setBusy] = useState(true);
@@ -40,7 +42,7 @@ export default function History({
     const index = focusIndex.current;
     if (index === null) return;
     focusIndex.current = null;
-    list.current?.querySelectorAll("button")[index]?.focus();
+    list.current?.querySelectorAll<HTMLElement>(".entry")[index]?.focus();
   }, [items]);
 
   async function fetchRuns(only: boolean, before?: number) {
@@ -113,6 +115,17 @@ export default function History({
       )}
       <div className="card" aria-busy={busy} ref={list}>
         {items.map((item) => {
+          if (item.unavailable)
+            return (
+              <div key={item.id} className="entry unavailable" tabIndex={-1}>
+                <span className="run-id">#{item.id}</span>
+                <strong>Saved run unreadable</strong>
+                <p>
+                  Keep the original volume. Restore a checked backup in a
+                  separate volume to recover this run.
+                </p>
+              </div>
+            );
           const expected = item.failure === "expected";
           const Icon = item.passed
             ? CircleCheck
