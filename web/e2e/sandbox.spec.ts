@@ -827,3 +827,43 @@ test("Restore refuses a reused ID and lets the user retry a read", async ({
   await page.reload();
   await expect(saved).toHaveText(label);
 });
+
+test("Retry opens the same run and keeps the cursor of a failed older page", async ({
+  page,
+}) => {
+  let newest = 0;
+  for (let i = 0; i < 13; i++)
+    newest = (
+      await (
+        await page.request.post("/api/runs", { data: { scenario: "healthy" } })
+      ).json()
+    ).id;
+  await page.goto("/");
+  const button = (name: string | RegExp) => page.getByRole("button", { name });
+  await button("Run history").press("Enter");
+  await page.route(
+    "**/api/runs?before=*",
+    (route) => route.fulfill({ status: 503 }),
+    { times: 1 },
+  );
+  await button("Load older runs").press("Enter");
+  const retry = button("Try again");
+  await expect(retry).toBeFocused();
+  await retry.press("Enter");
+  const id = newest - 12;
+  const row = button(new RegExp("^#" + id + "\\b"));
+  await expect(row).toBeFocused();
+  await page.route(
+    "**/api/runs/" + id,
+    (route) => route.fulfill({ status: 503 }),
+    { times: 1 },
+  );
+  await row.press("Enter");
+  await expect(page.getByRole("alert")).toContainText("run #" + id);
+  await expect(retry).toBeFocused();
+  await retry.press("Enter");
+  await expect(button("Rerun #" + id)).toBeVisible();
+  await expect(
+    page.getByRole("heading", { name: "Healthy sync" }),
+  ).toBeFocused();
+});

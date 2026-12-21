@@ -35,11 +35,18 @@ export default function History({
   const [items, setItems] = useState<HistoryRow[]>([]);
   const [more, setMore] = useState(false);
   const [busy, setBusy] = useState(true);
-  const [failed, setFailed] = useState(false);
+  const [failed, setFailed] = useState<
+    { before?: number } | { item: Entry } | null
+  >(null);
+  const retry = useRef<HTMLButtonElement>(null);
   const active = useRef<AbortController | null>(null);
   const older = useRef<HTMLButtonElement>(null);
   const list = useRef<HTMLDivElement>(null);
   const focusIndex = useRef<number | null>(null);
+
+  useLayoutEffect(() => {
+    if (failed) retry.current?.focus();
+  }, [failed]);
 
   useLayoutEffect(() => {
     const index = focusIndex.current;
@@ -50,7 +57,6 @@ export default function History({
 
   async function fetchRuns(only: boolean, before?: number) {
     setBusy(true);
-    setFailed(false);
     if (!before) {
       setUnexpectedOnly(only);
       setItems([]);
@@ -65,13 +71,17 @@ export default function History({
         signal: active.current.signal,
       });
       // Only follow a page request if the user hasn't moved elsewhere.
-      if (before && document.activeElement === older.current) {
-        focusIndex.current = items.length;
+      if (
+        (before && document.activeElement === older.current) ||
+        document.activeElement === retry.current
+      ) {
+        focusIndex.current = before ? items.length : 0;
       }
+      setFailed(null);
       setItems((old) => (before ? [...old, ...page.items] : page.items));
       setMore(page.more);
     } catch {
-      setFailed(true);
+      setFailed({ before });
     } finally {
       setBusy(false);
     }
@@ -90,7 +100,7 @@ export default function History({
         item.difference,
       );
     } catch {
-      setFailed(true);
+      setFailed({ item });
       setBusy(false);
     }
   }
@@ -112,8 +122,22 @@ export default function History({
       </label>
       {failed && (
         <div role="alert">
-          Couldn’t load run history.
-          <button onClick={() => fetchRuns(unexpectedOnly)}>Try again</button>
+          {"item" in failed
+            ? "Couldn’t open run #" + failed.item.id + "."
+            : failed.before
+              ? "Couldn’t load older runs."
+              : "Couldn’t load run history."}
+          <button
+            ref={retry}
+            aria-disabled={busy}
+            onClick={() => {
+              if (busy) return;
+              if ("item" in failed) void open(failed.item);
+              else void fetchRuns(unexpectedOnly, failed.before);
+            }}
+          >
+            Try again
+          </button>
         </div>
       )}
       <div className="card" aria-busy={busy} ref={list}>
