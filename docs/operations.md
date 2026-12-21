@@ -8,7 +8,13 @@ Use this with the [standard Compose installation](../README.md#run-locally), Bas
 
 `POST /api/runs` accepts a JSON selection of up to **1,024 bytes** including whitespace. The limit is fixed in [the route](../app/main.py) for both Compose and local development. It requires no configuration. A larger body returns 413 before JSON parsing and creates no history entry. Use the status code to detect this response. The pinned server can return `Content Too Large` as plain text or as the JSON `detail` value.
 
-Send only the scenario ID, for example `{"scenario":"healthy"}`. To rerun an existing record, use `POST /api/runs/{id}/rerun` with an empty body and the [optional retry header](../README.md#recover-a-saved-rerun). For an exported file, use [the offline CLI](../README.md#share-a-failure-and-replay-it-offline). Its separate input limit remains 32 KiB.
+Send only the scenario ID, for example `{"scenario":"healthy"}`. To rerun an existing record, use `POST /api/runs/{id}/rerun` with an empty body and the [optional retry header](../README.md#recover-an-uncertain-save). For an exported file, use [the offline CLI](../README.md#share-a-failure-and-replay-it-offline). Its separate input limit remains 32 KiB.
+
+## Local API and browser defaults
+
+A nonempty rerun body returns 422. Submit only the saved ID in the path and optional request ID in the header. Validation errors identify the part to correct and omit the submitted values. The image and documented Uvicorn commands turn off access logging to keep paths and query strings out of routine logs. Runtime failures can still produce server logs. Keep those local.
+
+FastAPI serves the built page with a same-origin resource policy, blocked framing, MIME sniffing disabled and no referrer. API responses request no caching. Vite serves its own development page. Keep the service on loopback with one trusted operator. These controls provide no login or per-user separation.
 
 ## Prepare the next image
 

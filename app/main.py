@@ -6,15 +6,17 @@ from typing import Annotated
 
 from fastapi import Depends, FastAPI, Header, HTTPException, Query, Request
 from fastapi import Path as PathParam
+from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 from pydantic import UUID4, BaseModel, ConfigDict
 
-from .history import ArchiveError, History, RequestConflict, classify_failure
+from .history import MAX_ID, ArchiveError, History, RequestConflict, classify_failure
 from .runner import MAX_INPUT, EngineError, catalog, execute, snapshot
 
 DIST = Path(__file__).resolve().parents[1] / "web" / "dist"
-RunId = Annotated[int, PathParam(gt=0, lt=2**63)]
+MAX_SELECTION_BYTES = 1024
+RunId = Annotated[int, PathParam(gt=0, le=MAX_ID)]
 
 
 class Selection(BaseModel):
@@ -31,9 +33,49 @@ async def check_write_origin(request: Request) -> None:
         raise HTTPException(403, "Save runs from the Integration Bench origin")
 
 
+async def empty_rerun(request: Request) -> None:
+    # Reruns always replay the archived input, never a second selection.
+    async for chunk in request.stream():
+        if chunk:
+            raise HTTPException(422, "Rerun uses the saved input. Send an empty body.")
+
+
 def create_app(database: Path) -> FastAPI:
     api = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
     history = History(database)
+
+    @api.middleware("http")
+    async def response_policy(request: Request, call_next):
+        response = await call_next(request)
+        response.headers.update(
+            {
+                "Content-Security-Policy": (
+                    "default-src 'self'; base-uri 'none'; frame-ancestors 'none'; "
+                    "form-action 'none'; object-src 'none'"
+                ),
+                "X-Content-Type-Options": "nosniff",
+                "X-Frame-Options": "DENY",
+                "Referrer-Policy": "no-referrer",
+            }
+        )
+        if request.url.path.startswith("/api/"):
+            response.headers["Cache-Control"] = "no-store"
+        return response
+
+    @api.exception_handler(RequestValidationError)
+    async def invalid_request(request: Request, exc: RequestValidationError):
+        # A fixed message per input location avoids reflecting submitted values.
+        messages = {
+            "header": "Idempotency-Key must be a UUIDv4.",
+            "path": "Use a positive run ID.",
+            "query": "Check the run cursor and filter options.",
+            "body": "Send a JSON object containing only the scenario ID under 'scenario'.",
+        }
+        source = exc.errors()[0]["loc"][0]
+        return JSONResponse(
+            status_code=422,
+            content={"detail": messages.get(source, "Invalid request.")},
+        )
 
     @api.exception_handler(ArchiveError)
     async def archive_failure(request: Request, exc: ArchiveError):
@@ -77,7 +119,7 @@ def create_app(database: Path) -> FastAPI:
         "/api/runs",
         status_code=201,
         dependencies=[Depends(check_write_origin)],
-        max_body_size=1024,
+        max_body_size=MAX_SELECTION_BYTES,
     )
     def run(
         selection: Selection,
@@ -97,7 +139,7 @@ def create_app(database: Path) -> FastAPI:
 
     @api.get("/api/runs")
     def recent(
-        before: Annotated[int | None, Query(gt=0, lt=2**63)] = None,
+        before: Annotated[int | None, Query(gt=0, le=MAX_ID)] = None,
         unexpected_only: bool = False,
     ):
         return history.page(before, unexpected_only)
@@ -146,7 +188,7 @@ def create_app(database: Path) -> FastAPI:
     @api.post(
         "/api/runs/{run_id}/rerun",
         status_code=201,
-        dependencies=[Depends(check_write_origin)],
+        dependencies=[Depends(check_write_origin), Depends(empty_rerun)],
     )
     def rerun(
         run_id: RunId,

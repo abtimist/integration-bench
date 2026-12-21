@@ -5,18 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta name="theme-color" content="#09243e" />
     <link rel="icon" href="/mark.svg" />
-    <script>
-      let theme = matchMedia("(prefers-color-scheme: dark)").matches
-        ? "dark"
-        : "light";
-      try {
-        const saved = localStorage.getItem("bench-theme");
-        if (saved === "light" || saved === "dark") theme = saved;
-      } catch {
-        // Use the system preference if local storage is blocked.
-      }
-      document.documentElement.dataset.theme = theme;
-    </script>
+    <script src="/theme.js"></script>
     <title>Integration Bench · Sandbox</title>
   </head>
   <body>

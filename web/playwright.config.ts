@@ -15,7 +15,7 @@ export default defineConfig({
   webServer: docker
     ? undefined
     : {
-        command: "python -m uvicorn app.main:app --port 8219",
+        command: "python -m uvicorn app.main:app --no-access-log --port 8219",
         cwd: "..",
         env: {
           BENCH_DB: join(mkdtempSync(join(tmpdir(), "bench-")), "e2e.db"),

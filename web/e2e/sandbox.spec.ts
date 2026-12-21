@@ -8,7 +8,16 @@ test("healthy and rate-limited writes from the sandbox", async ({ page }) => {
     if (new URL(request.url()).hostname !== "127.0.0.1")
       external.push(request.url());
   });
-  await page.goto("/");
+  const violations: string[] = [];
+  page.on("console", (msg) => {
+    if (/content security policy/i.test(msg.text()))
+      violations.push(msg.text());
+  });
+  const documentResponse = await page.goto("/");
+  expect(documentResponse?.headers()["content-security-policy"]).toContain(
+    "default-src 'self'",
+  );
+
   const button = (name: string | RegExp) => page.getByRole("button", { name });
   await expect(page.getByText("Sample run")).toBeVisible();
   await button("Healthy sync").click();
@@ -51,6 +60,7 @@ test("healthy and rate-limited writes from the sandbox", async ({ page }) => {
   await page.keyboard.press("Escape");
   await expect(button("Compare baseline")).toBeFocused();
   expect(external).toEqual([]);
+  expect(violations).toEqual([]);
 });
 
 for (const width of [1440, 390, 320]) {

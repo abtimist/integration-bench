@@ -177,7 +177,7 @@ python3 -m venv .venv
 python -m pip install -r requirements-dev.txt
 npm --prefix web ci
 npm --prefix web run build
-python -m uvicorn app.main:app --host 127.0.0.1 --port 8000
+python -m uvicorn app.main:app --no-access-log --host 127.0.0.1 --port 8000
 ```
 
 Stop Compose first if it is using port 8000. The default development database is `data/bench.sqlite3`. Set `BENCH_DB` to a different writable path to isolate it. For hot reload, run the API with `--reload` and use `npm --prefix web run dev` in another terminal. Vite proxies only `/api` to the local service.
@@ -187,7 +187,7 @@ To try [360 reproducible synthetic runs](tests/test_history.py) after building, 
 ```sh
 demo_db="$(mktemp -d)/history.db"
 python -c 'from pathlib import Path; import sys; from tests.test_history import populate; populate(Path(sys.argv[1]))' "$demo_db"
-BENCH_DB="$demo_db" python -m uvicorn app.main:app --host 127.0.0.1 --port 8001
+BENCH_DB="$demo_db" python -m uvicorn app.main:app --no-access-log --host 127.0.0.1 --port 8001
 ```
 
 Open [the history demo](http://127.0.0.1:8001) and choose **Run history** → **Unexpected failures only**. Look for **#180**, the first of 17 matches. It shares a timestamp with #179 and has 180 newer runs ahead of it in the full list. The rate-limit fixture expects 429 and the saved result is 401.
