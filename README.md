@@ -117,13 +117,15 @@ Start with the sandbox open and the [Go CLI built](#run-in-ci-or-from-a-terminal
 3. Run **Duplicate delivery** and select each receipt. The event ID repeats, the write count stays at one and both deliveries are acknowledged. **Delayed delivery** isolates a different issue. Processing succeeds after the delivery window.
 4. Reload, open **Run history**, select the original failure and choose **Rerun**. The original stays intact. The new run records its parent and uses the saved input, fault and baseline.
 
-### Recover a saved rerun
+### Recover an uncertain save
+
+If the first **Run scenario** request loses its response, choose **Run scenario** again on the same scenario in that tab. The browser reuses the pending request ID. SQLite returns the first saved run or creates it if the request never arrived. A confirmed save clears that ID. A deliberately new run then gets a fresh ID.
 
 If the local request fails or the browser waits eight active seconds without confirmation, choose **Retry rerun**. You’ll get the child already saved for that attempt, or a new child if nothing was saved. The original report and export stay unchanged. After confirmation, reopen the original and choose **Rerun** for a separate attempt.
 
 The browser keeps a pending request ID in the current tab’s session storage. After a reload, reopen the same parent in **Run history** to retry. If storage is blocked, retry before leaving the page. If you’ve closed the tab, check history for a saved child first.
 
-For API clients, send a UUIDv4 in the optional `Idempotency-Key` header on `POST /api/runs/{id}/rerun`. Reuse it for retries of the same parent. SQLite saves the request ID and child link in the same transaction as the run. Overlapping requests can compute the simulation twice but save one child. A new key or an omitted header starts a fresh rerun.
+For API clients, send a UUIDv4 in the optional `Idempotency-Key` header on either write. A first-save key is bound to one scenario. Reusing it for another returns 409. Rerun keys are scoped to a single parent. SQLite records the request ID in the same transaction as the run. Overlapping requests can compute the simulation twice but save one result. A new key or an omitted header starts a fresh operation.
 
 ### On a phone
 

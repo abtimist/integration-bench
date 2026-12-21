@@ -9,7 +9,7 @@ from fastapi.responses import JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 from pydantic import UUID4, BaseModel, ConfigDict
 
-from .history import History
+from .history import History, RequestConflict
 from .runner import MAX_INPUT, EngineError, catalog, execute, snapshot
 
 DIST = Path(__file__).resolve().parents[1] / "web" / "dist"
@@ -60,10 +60,21 @@ def create_app(database: Path) -> FastAPI:
         dependencies=[Depends(check_write_origin)],
         max_body_size=1024,
     )
-    def run(selection: Selection):
+    def run(
+        selection: Selection,
+        idempotency_key: Annotated[UUID4 | None, Header()] = None,
+    ):
         if selection.scenario not in catalog():
             raise HTTPException(404, "Unknown scenario")
-        return history.record(snapshot(selection.scenario))
+        try:
+            return history.record(
+                snapshot(selection.scenario),
+                request_id=str(idempotency_key) if idempotency_key else None,
+            )
+        except RequestConflict as exc:
+            raise HTTPException(
+                409, "Save key already used for another scenario"
+            ) from exc
 
     @api.get("/api/runs")
     def recent(

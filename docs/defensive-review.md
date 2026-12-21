@@ -37,7 +37,7 @@ Local API clients can still omit both headers. The server trusts its request hos
 
 ## Selection size follow-up
 
-**Pass for the selection route.** At [d885154](https://github.com/abtimist/integration-bench/blob/d88515433649b0c8166621aee8320c9153b90ed6/app/main.py), FastAPI's application and route limits both defaulted to `None`, leaving the body unbounded before JSON decoding. Chromium sent 22–29 bytes for the seven [scenario selections](../web/src/main.tsx). [Rerun](../web/src/rerun.ts) sent zero body bytes and carried its request ID in a header.
+**Pass for the selection route.** At [d885154](https://github.com/abtimist/integration-bench/blob/d88515433649b0c8166621aee8320c9153b90ed6/app/main.py), FastAPI's application and route limits both defaulted to `None`, leaving the body unbounded before JSON decoding. Chromium sent 22–29 bytes for the seven [scenario selections](../web/src/main.tsx). [Rerun](../web/src/save.ts) sent zero body bytes and carried its request ID in a header.
 
 The [only route that parses JSON](../app/main.py) now uses FastAPI's built-in `max_body_size=1024`. The fixed ceiling allows room for formatting. It counts body bytes, including whitespace, for requests with or without a declared length. A larger selection returns [HTTP 413](operations.md#when-a-save-returns-http-413) without echoing input. This limit is independent of the 32 KiB CLI and worker input limit.
 

@@ -82,3 +82,55 @@ def test_overlapping_retries_commit_once(client, monkeypatch):
     assert a.content == b.content
     assert a.json()["parent"] == 1
     assert [row["id"] for row in client.get("/api/runs").json()["items"]] == [2, 1]
+
+
+def test_initial_save_retry_after_restart_and_new_intent(tmp_path):
+    path = tmp_path / "save.db"
+    api = TestClient(create_app(path))
+    headers = {"Idempotency-Key": str(uuid4())}
+    selection = {"scenario": "rate-limit"}
+    saved = api.post("/api/runs", json=selection, headers=headers)
+    assert saved.status_code == 201 and saved.json()["parent"] is None
+    original = api.get("/api/runs/1/evidence").content
+    restarted = TestClient(create_app(path))
+    assert (
+        restarted.post("/api/runs", json=selection, headers=headers).content
+        == saved.content
+    )
+    conflict = restarted.post(
+        "/api/runs", json={"scenario": "healthy"}, headers=headers
+    )
+    assert conflict.status_code == 409
+    assert (
+        restarted.post(
+            "/api/runs", json=selection, headers={"Idempotency-Key": str(uuid4())}
+        ).json()["id"]
+        == 2
+    )
+    assert restarted.post("/api/runs", json=selection).json()["id"] == 3
+    assert restarted.get("/api/runs/1/evidence").content == original
+
+
+def test_overlapping_initial_saves_commit_once(tmp_path, monkeypatch):
+    client = TestClient(create_app(tmp_path / "save.db"))
+    ready = Barrier(2, timeout=10)
+    execute = history.execute
+    headers = {"Idempotency-Key": str(uuid4())}
+
+    def overlap(spec):
+        result = execute(spec)
+        ready.wait()
+        return result
+
+    monkeypatch.setattr(history, "execute", overlap)
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        futures = [
+            pool.submit(
+                client.post, "/api/runs", json={"scenario": "healthy"}, headers=headers
+            )
+            for _ in range(2)
+        ]
+        a, b = [future.result() for future in futures]
+    assert a.status_code == b.status_code == 201
+    assert a.content == b.content
+    assert len(client.get("/api/runs").json()["items"]) == 1

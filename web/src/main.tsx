@@ -26,7 +26,7 @@ import "@fontsource-variable/jetbrains-mono";
 import "./style.css";
 import History from "./History";
 import { api } from "./api";
-import { pendingRerun, rerun } from "./rerun";
+import { pendingSave, saveRun } from "./save";
 import ReportView, { Modal } from "./Report";
 import type { Catalog, Report, Scenario } from "./types";
 
@@ -137,7 +137,7 @@ function Bench({ catalog }: { catalog: Catalog }) {
   const [report, setReport] = useState<Report | null>(catalog.sample);
   const [difference, setDifference] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState(false);
+  const [error, setError] = useState(() => Boolean(pendingSave(selected)));
   const scenario = catalog.scenarios.find((s) => s.id === selected);
   const reportHeading = useRef<HTMLHeadingElement>(null);
   const openingRun = useRef(false);
@@ -155,29 +155,21 @@ function Bench({ catalog }: { catalog: Catalog }) {
     setSelected(run.scenario);
     setReport(run);
     setDifference(difference);
-    setError(Boolean(pendingRerun(run)));
+    setError(Boolean(pendingSave(run)));
   }
   function choose(id: string) {
     if (id === selected) return;
     setSelected(id);
     setReport(null);
     setDifference(null);
-    setError(false);
+    setError(Boolean(pendingSave(id)));
   }
   async function run() {
     if (busy) return;
     setBusy(true);
     setError(false);
     try {
-      setReport(
-        report?.id
-          ? await rerun(report)
-          : await api<Report>("runs", {
-              method: "POST",
-              headers: { "Content-Type": "application/json" },
-              body: JSON.stringify({ scenario: selected }),
-            }),
-      );
+      setReport(await saveRun(report?.id ? report : selected));
       setDifference(null);
     } catch {
       setError(true);
@@ -318,7 +310,7 @@ function Bench({ catalog }: { catalog: Catalog }) {
               <p role="alert">
                 {report?.id
                   ? "Couldn’t confirm the rerun. Retry to get the result without saving it twice. The original is unchanged."
-                  : "Couldn’t finish the run. Check the local service and try again."}
+                  : "Couldn’t confirm the save. Choose Run scenario to try again without saving twice."}
               </p>
             )}
             {report ? (

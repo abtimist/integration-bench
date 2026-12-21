@@ -11,6 +11,10 @@ from .runner import execute, expectations
 PAGE_SIZE = 12
 
 
+class RequestConflict(Exception):
+    """A first-save key already belongs to a different scenario."""
+
+
 def classify_failure(report: dict) -> tuple[str | None, str | None]:
     """Compare a saved failure to current bench check targets without rerunning it."""
     result = report["result"]
@@ -53,6 +57,10 @@ class History:
                 child INTEGER NOT NULL UNIQUE REFERENCES runs(id),
                 PRIMARY KEY (parent, request_id)
             )""")
+            db.execute("""CREATE TABLE IF NOT EXISTS save_requests (
+                request_id TEXT PRIMARY KEY NOT NULL,
+                run_id INTEGER NOT NULL UNIQUE REFERENCES runs(id)
+            )""")
 
     def record(
         self, spec: dict, parent: int | None = None, request_id: str | None = None
@@ -60,7 +68,7 @@ class History:
         with closing(sqlite3.connect(self.path)) as db, db:
             db.execute("PRAGMA foreign_keys = ON")
             if request_id is not None:
-                saved = self._previous(db, parent, request_id)
+                saved = self._previous(db, parent, request_id, spec["scenario"]["id"])
                 if saved is not None:
                     return saved
 
@@ -69,7 +77,7 @@ class History:
             report = execute(spec)
             if request_id is not None:
                 db.execute("BEGIN IMMEDIATE")
-                saved = self._previous(db, parent, request_id)
+                saved = self._previous(db, parent, request_id, spec["scenario"]["id"])
                 if saved is not None:
                     return saved
             created = datetime.now(UTC).isoformat()
@@ -77,7 +85,12 @@ class History:
                 "INSERT INTO runs (created,spec,report,parent) VALUES (?,?,?,?)",
                 (created, json.dumps(spec), json.dumps(report), parent),
             )
-            if request_id is not None:
+            if request_id is not None and parent is None:
+                db.execute(
+                    "INSERT INTO save_requests (request_id,run_id) VALUES (?,?)",
+                    (request_id, cursor.lastrowid),
+                )
+            elif request_id is not None:
                 db.execute(
                     "INSERT INTO rerun_requests (parent,request_id,child) VALUES (?,?,?)",
                     (parent, request_id, cursor.lastrowid),
@@ -85,17 +98,29 @@ class History:
         return {**report, "id": cursor.lastrowid, "created": created, "parent": parent}
 
     @staticmethod
-    def _previous(db, parent, request_id) -> dict | None:
-        row = db.execute(
-            """SELECT id,created,report FROM runs JOIN rerun_requests ON id=child
-               WHERE rerun_requests.parent=? AND request_id=?""",
-            (parent, request_id),
-        ).fetchone()
+    def _previous(
+        db: sqlite3.Connection, parent: int | None, request_id: str, scenario: str
+    ) -> dict | None:
+        if parent is None:
+            row = db.execute(
+                """SELECT id,created,report FROM runs JOIN save_requests ON id=run_id
+                   WHERE request_id=?""",
+                (request_id,),
+            ).fetchone()
+        else:
+            row = db.execute(
+                """SELECT id,created,report FROM runs JOIN rerun_requests ON id=child
+                   WHERE rerun_requests.parent=? AND request_id=?""",
+                (parent, request_id),
+            ).fetchone()
         if row is None:
             return None
         run_id, created, payload = row
+        report = json.loads(payload)
+        if report["scenario"] != scenario:
+            raise RequestConflict()
         return {
-            **json.loads(payload),
+            **report,
             "id": run_id,
             "created": created,
             "parent": parent,

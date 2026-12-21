@@ -726,3 +726,43 @@ for (const width of [1366, 320]) {
     },
   );
 }
+
+test("An unconfirmed first save can be recovered once after reload", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 320, height: 568 });
+  await page.goto("/");
+  const button = (name: string | RegExp) => page.getByRole("button", { name });
+  const keys: string[] = [];
+  page.on("request", (req) => {
+    if (req.url().endsWith("/api/runs") && req.method() === "POST")
+      keys.push(req.headers()["idempotency-key"]);
+  });
+  let id!: number;
+  await page.route(
+    "**/api/runs",
+    async (route) => {
+      const result = await route.fetch();
+      id = (await result.json()).id;
+      await route.abort("failed");
+    },
+    { times: 1 },
+  );
+  await button("Run scenario").press("Enter");
+  await expect(page.getByRole("alert")).toBeVisible();
+  await expect(button("Run scenario")).toBeFocused();
+  const path = "/api/runs/" + id + "/evidence";
+  const original = await (await page.request.get(path)).body();
+  await page.reload();
+  await button("Run scenario").press("Enter");
+  await expect(button("Rerun #" + id)).toBeFocused();
+  await expect(page.getByRole("alert")).toHaveCount(0);
+  await page.getByRole("combobox").selectOption("healthy");
+  await page.getByRole("combobox").selectOption("rate-limit");
+  await button("Run scenario").press("Enter");
+  await expect(button("Rerun #" + (id + 1))).toBeFocused();
+  expect(keys[0]).toBeTruthy();
+  expect(keys[1]).toBe(keys[0]);
+  expect(keys[2]).not.toBe(keys[0]);
+  expect(await (await page.request.get(path)).body()).toEqual(original);
+});
