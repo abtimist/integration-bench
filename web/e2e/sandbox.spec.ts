@@ -900,3 +900,53 @@ test("A local save limit offers a retry distinct from the simulated HTTP 429", a
     page.getByRole("row", { name: /Failed HTTP status/ }),
   ).toContainText("429 Too Many Requests");
 });
+
+test("An incomplete save response retains its retry key and never clears the report", async ({
+  page,
+}) => {
+  await page.goto("/");
+  const keys: string[] = [];
+  page.on("request", (request) => {
+    if (request.method() === "POST" && request.url().endsWith("/api/runs"))
+      keys.push(request.headers()["idempotency-key"]);
+  });
+  let id = 0;
+  await page.route(
+    "**/api/runs",
+    async (route) => {
+      const response = await route.fetch();
+      id = (await response.json()).id;
+      await route.fulfill({ response, json: { id } });
+    },
+    { times: 1 },
+  );
+  const run = page.getByRole("button", { name: "Run scenario" });
+  await run.press("Enter");
+  await expect(page.getByRole("alert")).toContainText("confirm");
+  await expect(page.getByText("Sample run")).toBeVisible();
+  const evidence = "/api/runs/" + id + "/evidence";
+  const before = await (await page.request.get(evidence)).body();
+  const recent = async () => {
+    const pageData = await (await page.request.get("/api/runs")).json();
+    return pageData.items
+      .map((row: { id: number }) => row.id)
+      .filter((n: number) => n >= id);
+  };
+  expect(await recent()).toEqual([id]);
+  await run.press("Enter");
+  await expect(
+    page.getByRole("button", { name: "Rerun #" + id }),
+  ).toBeFocused();
+  expect(keys[0]).toBeTruthy();
+  expect(keys[1]).toBe(keys[0]);
+  expect(await recent()).toEqual([id]);
+  await page.getByRole("button", { name: "Healthy sync" }).click();
+  await page.getByRole("button", { name: "Rate limited" }).click();
+  await run.press("Enter");
+  await expect(
+    page.getByRole("button", { name: "Rerun #" + (id + 1) }),
+  ).toBeVisible();
+  expect(keys[2]).not.toBe(keys[0]);
+  expect(await recent()).toEqual([id + 1, id]);
+  expect(await (await page.request.get(evidence)).body()).toEqual(before);
+});
