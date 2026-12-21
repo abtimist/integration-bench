@@ -171,3 +171,9 @@ A row labeled **Saved run unreadable** retains its original ID. Other rows remai
 Stop the writer. Keep the original volume intact and use the separate restore procedure above with a checked backup from before the damage. Compare the affected IDs and their exports in the restored instance before relying on that copy. Later writes remain on the original volume. A backup that already contains the damage cannot recover the missing fields.
 
 HTTP 503 with a history storage message means the operation could not access SQLite. Check local disk space, the volume mount and the process's access to that directory. Reuse the pending save ID when retrying.
+
+## History schema 1
+
+Use the backup procedure before upgrading. Startup migrates the old unversioned schema inside a transaction, adds first-save request identities and a derived unexpected-failure index, then sets SQLite `user_version` to 1. A database with a newer version stops startup. Keep the old build paired with a separately restored old backup for rollback.
+
+Expect a one-time read of existing reports on upgrade or when the engine's fixture targets change. The index backfill reads batches of 128 records. It holds a write transaction, so allow it to finish before using history. Normal saves maintain the index atomically. Normal history pages use an indexed ID cursor and read at most 13 rows to display 12. The index does not set a retention policy. History remains append-only. Use the backup procedure to archive a volume before rotating to a fresh Compose project if space runs low.

@@ -122,3 +122,72 @@ def test_find_newest_unexpected_failure(tmp_path):
     assert client.get("/api/runs?unexpected_only=maybe").status_code == 422
     assert client.get(url + "&before=0").status_code == 422
     assert client.get("/api/runs/180/evidence").content == original
+
+
+def test_sparse_filter_decodes_only_displayed_rows(tmp_path):
+    from app import history
+
+    path = tmp_path / "sparse.db"
+    store = History(path)
+    spec = snapshot("rate-limit")
+    spec["scenario"]["latency_ms"] += 1
+    store.record(spec)
+    for _ in range(40):
+        store.record(snapshot("rate-limit"))
+    with patch("app.history.decode_saved", wraps=history.decode_saved) as decode:
+        page = History(path).page(None, True)
+        assert [item["id"] for item in page["items"]] == [1]
+        assert not page["more"]
+        assert decode.call_count == 1
+
+
+def test_upgrade_preserves_archive_and_indexes_old_mismatch(tmp_path):
+    import json
+    import sqlite3
+    from contextlib import closing
+
+    from app.history import FILTER_PAGE, SCHEMA_VERSION
+    from app.runner import execute
+
+    path = tmp_path / "v0.db"
+    spec = snapshot("rate-limit")
+    spec["scenario"]["latency_ms"] += 1
+    old = ("2026-01-01T00:00:00+00:00", json.dumps(spec), json.dumps(execute(spec)))
+    with closing(sqlite3.connect(path)) as db, db:
+        db.execute(
+            "CREATE TABLE runs (id INTEGER PRIMARY KEY, created TEXT NOT NULL, spec TEXT NOT NULL, report TEXT NOT NULL, parent INTEGER REFERENCES runs(id))"
+        )
+        db.execute("INSERT INTO runs (created,spec,report) VALUES (?,?,?)", old)
+
+    store = History(path)
+    assert store.page(None, True)["items"][0]["id"] == 1
+    assert store.record(snapshot("healthy"))["id"] == 2
+    with closing(sqlite3.connect(path)) as db:
+        assert db.execute("PRAGMA user_version").fetchone() == (SCHEMA_VERSION,)
+        assert (
+            db.execute("SELECT created,spec,report FROM runs WHERE id=1").fetchone()
+            == old
+        )
+        plan = db.execute("EXPLAIN QUERY PLAN " + FILTER_PAGE, (10, 13)).fetchall()
+        assert any(
+            "SEARCH unexpected_runs USING INTEGER PRIMARY KEY" in line[-1]
+            for line in plan
+        )
+        assert db.execute("PRAGMA integrity_check").fetchone() == ("ok",)
+        assert db.execute("PRAGMA foreign_key_check").fetchall() == []
+
+
+def test_newer_schema_is_left_alone(tmp_path):
+    import sqlite3
+    from contextlib import closing
+
+    import pytest
+
+    path = tmp_path / "future.db"
+    with closing(sqlite3.connect(path)) as db:
+        db.execute("PRAGMA user_version = 99")
+    with pytest.raises(RuntimeError, match="Newer history"):
+        History(path)
+    with closing(sqlite3.connect(path)) as db:
+        assert db.execute("PRAGMA user_version").fetchone() == (99,)
+        assert not db.execute("SELECT name FROM sqlite_master").fetchall()
