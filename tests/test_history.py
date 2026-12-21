@@ -103,6 +103,10 @@ def test_find_newest_unexpected_failure(tmp_path):
         target["difference"]
         == "Expected 429 Too Many Requests, observed 401 Unauthorized."
     )
+    assert client.get("/api/runs/180?with_context=true").json() == {
+        "report": client.get("/api/runs/180").json(),
+        "difference": target["difference"],
+    }
     assert tied["difference"] == "Expected 201 Created, observed 429 Too Many Requests."
     assert slower["difference"] == "Expected 84 ms, observed 85 ms."
     assert client.get("/api/runs/180/evidence").content == original

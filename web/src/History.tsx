@@ -25,12 +25,15 @@ type Page = { items: HistoryRow[]; more: boolean };
 
 export default function History({
   onOpen,
+  unexpectedOnly,
+  setUnexpectedOnly,
 }: {
   onOpen: (run: Report, difference: string | null) => void;
+  unexpectedOnly: boolean;
+  setUnexpectedOnly: (value: boolean) => void;
 }) {
   const [items, setItems] = useState<HistoryRow[]>([]);
   const [more, setMore] = useState(false);
-  const [unexpectedOnly, setUnexpectedOnly] = useState(false);
   const [busy, setBusy] = useState(true);
   const [failed, setFailed] = useState(false);
   const active = useRef<AbortController | null>(null);
@@ -74,7 +77,7 @@ export default function History({
     }
   }
   useEffect(() => {
-    void fetchRuns(false);
+    void fetchRuns(unexpectedOnly);
     return () => active.current?.abort();
   }, []);
   async function open(item: Entry) {

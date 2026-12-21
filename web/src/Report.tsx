@@ -131,8 +131,9 @@ function Inspector({ step }: { step: Step }) {
   );
 }
 
-function Trace({ result }: { result: Result }) {
-  const [index, setIndex] = useState(result.focus);
+type StepSelection = { step?: number; onStep: (index: number) => void };
+function Trace({ result, step, onStep }: { result: Result } & StepSelection) {
+  const index = step ?? result.focus;
   return (
     <div className="trace card">
       <section aria-label="Timeline" className="timeline">
@@ -145,7 +146,7 @@ function Trace({ result }: { result: Result }) {
             const Icon = i === 0 ? ArrowUpRight : ArrowDownLeft;
             return (
               <li key={i}>
-                <button aria-pressed={index === i} onClick={() => setIndex(i)}>
+                <button aria-pressed={index === i} onClick={() => onStep(i)}>
                   <span className={"node " + (step.failed ? "bad" : "")}>
                     <Icon />
                   </span>
@@ -296,7 +297,9 @@ function FixtureNote({ report }: { report: Report }) {
 export default function ReportView({
   report,
   difference,
-}: {
+  step,
+  onStep,
+}: StepSelection & {
   report: Report;
   difference: string | null;
 }) {
@@ -373,7 +376,7 @@ export default function ReportView({
           )}
         </div>
       </div>
-      <Trace result={result} />
+      <Trace result={result} step={step} onStep={onStep} />
     </>
   );
 }

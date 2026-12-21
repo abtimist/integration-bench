@@ -10,7 +10,7 @@ from fastapi.responses import JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 from pydantic import UUID4, BaseModel, ConfigDict
 
-from .history import ArchiveError, History, RequestConflict
+from .history import ArchiveError, History, RequestConflict, classify_failure
 from .runner import MAX_INPUT, EngineError, catalog, execute, snapshot
 
 DIST = Path(__file__).resolve().parents[1] / "web" / "dist"
@@ -109,8 +109,11 @@ def create_app(database: Path) -> FastAPI:
         return saved
 
     @api.get("/api/runs/{run_id}")
-    def inspect(run_id: RunId):
-        return archived(run_id)[1]
+    def inspect(run_id: RunId, with_context: bool = False):
+        report = archived(run_id)[1]
+        if with_context:
+            return {"report": report, "difference": classify_failure(report)[1]}
+        return report
 
     def replayable(run_id: int):
         spec, report = archived(run_id)

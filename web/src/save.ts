@@ -41,7 +41,6 @@ export async function saveRun(target: Target) {
       ...(first ? { "Content-Type": "application/json" } : {}),
     },
     body: first ? JSON.stringify({ scenario: target }) : undefined,
-    signal: AbortSignal.timeout(8000),
   });
   remember(slot(target));
   return saved;

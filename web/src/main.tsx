@@ -25,10 +25,10 @@ import "@fontsource-variable/inter";
 import "@fontsource-variable/jetbrains-mono";
 import "./style.css";
 import History from "./History";
-import { api } from "./api";
+import { remember, resume } from "./resume";
 import { pendingSave, saveRun } from "./save";
 import ReportView, { Modal } from "./Report";
-import type { Catalog, Report, Scenario } from "./types";
+import type { Report, Scenario } from "./types";
 
 const icons: Record<string, LucideIcon> = {
   healthy: CheckCircle2,
@@ -131,13 +131,33 @@ function ThemeSwitch() {
   );
 }
 
-function Bench({ catalog }: { catalog: Catalog }) {
-  const [history, setHistory] = useState(false);
-  const [selected, setSelected] = useState(catalog.sample.scenario);
-  const [report, setReport] = useState<Report | null>(catalog.sample);
-  const [difference, setDifference] = useState<string | null>(null);
+type Initial = Awaited<ReturnType<typeof resume>>;
+function Bench({ initial }: { initial: Initial }) {
+  const { catalog } = initial;
+  const [history, setHistory] = useState(initial.history);
+  const [filtered, setFiltered] = useState(initial.filtered);
+  const [selected, setSelected] = useState(initial.selected);
+  const [report, setReport] = useState<Report | null>(initial.report);
+  const [step, setStep] = useState(initial.step);
+  const [missing, setMissing] = useState(initial.missing);
+  const [difference, setDifference] = useState<string | null>(
+    initial.difference,
+  );
+  useLayoutEffect(() => {
+    if (!missing)
+      remember({
+        history,
+        filtered,
+        scenario: selected,
+        id: report?.id,
+        created: report?.created,
+        step,
+      });
+  }, [history, filtered, selected, report, step, missing]);
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState(() => Boolean(pendingSave(selected)));
+  const [error, setError] = useState(() =>
+    Boolean(pendingSave(report?.id ? report : selected)),
+  );
   const scenario = catalog.scenarios.find((s) => s.id === selected);
   const reportHeading = useRef<HTMLHeadingElement>(null);
   const openingRun = useRef(false);
@@ -150,6 +170,8 @@ function Bench({ catalog }: { catalog: Catalog }) {
   }, [history]);
 
   function open(run: Report, difference: string | null) {
+    setMissing(false);
+    setStep(undefined);
     openingRun.current = true;
     setHistory(false);
     setSelected(run.scenario);
@@ -159,6 +181,8 @@ function Bench({ catalog }: { catalog: Catalog }) {
   }
   function choose(id: string) {
     if (id === selected) return;
+    setMissing(false);
+    setStep(undefined);
     setSelected(id);
     setReport(null);
     setDifference(null);
@@ -170,6 +194,8 @@ function Bench({ catalog }: { catalog: Catalog }) {
     setError(false);
     try {
       setReport(await saveRun(report?.id ? report : selected));
+      setMissing(false);
+      setStep(undefined);
       setDifference(null);
     } catch {
       setError(true);
@@ -259,7 +285,11 @@ function Bench({ catalog }: { catalog: Catalog }) {
         </div>
       </div>
       {history ? (
-        <History onOpen={open} />
+        <History
+          onOpen={open}
+          unexpectedOnly={filtered}
+          setUnexpectedOnly={setFiltered}
+        />
       ) : (
         <main className="layout">
           <Scenarios
@@ -306,6 +336,12 @@ function Bench({ catalog }: { catalog: Catalog }) {
                     : "Run scenario"}
               </button>
             </div>
+            {missing && (
+              <p role="alert">
+                Couldn’t reopen this run. Reload to retry or open Run history to
+                select a saved report.
+              </p>
+            )}
             {error && (
               <p role="alert">
                 {report?.id
@@ -318,6 +354,8 @@ function Bench({ catalog }: { catalog: Catalog }) {
                 key={report.id ?? "sample"}
                 report={report}
                 difference={difference}
+                step={step}
+                onStep={setStep}
               />
             ) : (
               <section className="empty card">
@@ -335,17 +373,17 @@ function Bench({ catalog }: { catalog: Catalog }) {
 }
 
 function App() {
-  const [catalog, setCatalog] = useState<Catalog>();
+  const [initial, setInitial] = useState<Initial>();
   const [failed, setFailed] = useState(false);
   useEffect(() => {
-    api<Catalog>("scenarios")
-      .then(setCatalog)
+    resume()
+      .then(setInitial)
       .catch(() => setFailed(true));
   }, []);
   return (
     <>
-      {catalog ? (
-        <Bench catalog={catalog} />
+      {initial ? (
+        <Bench initial={initial} />
       ) : failed ? (
         <p role="alert">
           Couldn’t load scenarios.{" "}

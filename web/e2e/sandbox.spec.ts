@@ -766,3 +766,64 @@ test("An unconfirmed first save can be recovered once after reload", async ({
   expect(keys[2]).not.toBe(keys[0]);
   expect(await (await page.request.get(path)).body()).toEqual(original);
 });
+
+test("Reload resumes the selected fixture, saved run, step and history filter without a write", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 320, height: 640 });
+  let writes = 0;
+  page.on("request", (request) => {
+    if (request.method() === "POST") writes++;
+  });
+  await page.goto("/");
+  const selector = page.getByRole("combobox");
+  await selector.selectOption("duplicate");
+  await expect(page.getByText("Ready to run")).toBeVisible();
+  await page.reload();
+  await expect(selector).toHaveValue("duplicate");
+  await page.getByRole("button", { name: "Run scenario" }).press("Enter");
+  const saved = page.getByRole("button", { name: /^Rerun #/ });
+  const label = await saved.innerText();
+  const step = page.locator(".timeline button").first();
+  await step.press("Enter");
+  await page.reload();
+  await expect(saved).toHaveText(label);
+  await expect(step).toHaveAttribute("aria-pressed", "true");
+  await page.getByRole("button", { name: "Run history" }).click();
+  const filter = page.getByRole("checkbox");
+  await expect(page.locator(".entry").first()).toBeVisible();
+  await filter.check();
+  await expect(page.locator(".history .card")).toHaveAttribute(
+    "aria-busy",
+    "false",
+  );
+  await page.reload();
+  await expect(filter).toBeChecked();
+  await page.getByRole("button", { name: "Sandbox" }).click();
+  await expect(saved).toHaveText(label);
+  expect(writes).toBe(1);
+});
+
+test("Restore refuses a reused ID and lets the user retry a read", async ({
+  page,
+}) => {
+  await page.goto("/");
+  await page.getByRole("button", { name: "Run scenario" }).click();
+  const saved = page.getByRole("button", { name: /^Rerun #/ });
+  const label = await saved.innerText();
+  await page.route(
+    "**/api/runs/*?with_context=true",
+    async (route) => {
+      const response = await route.fetch();
+      const json = await response.json();
+      json.report.created = "2026-01-01T09:00:00+00:00";
+      await route.fulfill({ response, json });
+    },
+    { times: 1 },
+  );
+  await page.reload();
+  await expect(page.getByRole("alert")).toContainText("Couldn’t reopen");
+  await expect(saved).toHaveCount(0);
+  await page.reload();
+  await expect(saved).toHaveText(label);
+});
